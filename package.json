@@ -8,6 +8,7 @@
     "build": "node scripts/build.mjs",
     "preview": "node scripts/serve.mjs",
     "test": "node --test tests/*.test.mjs",
+    "test:browser": "playwright test",
     "check": "npm run build && npm run test"
   },
   "license": "MIT",
@@ -16,5 +17,8 @@
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^5.4.149",
     "pica": "^10.0.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
   }
 }

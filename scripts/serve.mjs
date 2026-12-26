@@ -22,7 +22,7 @@ createServer(async (request,response)=>{
     if(pathname==="/")pathname="/docs/";
     if(pathname.endsWith("/"))pathname+="index.html";
     const file=resolve(root,"."+pathname);
-    if(file!==root&&!file.startsWith(root+sep))throw new Error("Invalid path");
+    if(!file.startsWith(resolve(root,"docs")+sep))throw new Error("Not a public asset");
     const info=await stat(file);
     if(!info.isFile())throw new Error("Not a file");
     response.writeHead(200,{"Content-Type":types[extname(file)]||"application/octet-stream"});

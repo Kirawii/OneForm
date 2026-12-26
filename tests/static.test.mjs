@@ -6,11 +6,21 @@ import { resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const read = path => readFile(resolve(root, path), "utf8");
 
+test("官网和离线文件一致，使用稳定路径和存储键", async () => {
+  for (const file of ["oneform.html", "materials.html"]) {
+    const output = await read("docs/" + file);
+    assert.ok(output === await read("dist/" + file));
+    assert.ok(!/<script[^>]+src=/i.test(output));
+  }
+  const profile = await read("docs/oneform.html");
+  for(const key of ["profile","check","submit"]) assert.ok(profile.includes("tuimian-real-form-"+key+"-v2"));
+});
+
 test("源码保持最初版结构并按职责拆分", async () => {
   const [html, css, js] = await Promise.all([
     read("index.html"),
     read("src/styles.css"),
-    read("src/app.js"),
+    Promise.all(["app","profile/tables","profile/clipboard","profile/storage"].map(name=>read("src/"+name+".js"))).then(parts=>parts.join("\n")),
   ]);
 
   assert.match(html, /OneForm/);
@@ -18,7 +28,7 @@ test("源码保持最初版结构并按职责拆分", async () => {
   assert.match(html, /src="src\/app\.js"/);
   assert.match(html, /id="nav"/);
   assert.match(html, /data-key="nameCn"/);
-  assert.match(css, /border-radius:\s*17px/);
+  assert.match(css, /@media print/);
   assert.match(js, /function copyKey/);
   assert.match(js, /function initTableCopyButtons/);
   assert.match(js, /\.tablewrap td > \[data-key\]/);
@@ -30,7 +40,7 @@ test("源码保持最初版结构并按职责拆分", async () => {
     assert.match(html, new RegExp(`addTableRow\\('${id}'\\)`));
   }
   assert.doesNotMatch(html, /id="quick"|快速格式|英文姓名（常规格式）|>证件类型<|>出生日期</);
-  assert.match(js, /localStorage\.setItem/);
+  assert.match(js, /storage\.setItem/);
   assert.match(js, /function exportData/);
 });
 
@@ -91,7 +101,7 @@ test("单文件发行版已正确构建", async () => {
 test("材料工具已构建为可离线打开的单文件", async () => {
   const [source, script, output] = await Promise.all([
     read("materials.html"),
-    read("src/material-tools.js"),
+    read("src/materials/pdf.js"),
     read("dist/materials.html"),
   ]);
 

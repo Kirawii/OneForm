@@ -20,11 +20,14 @@ const pagesMaterialsOutputPath = resolve(root, "docs/materials.html");
 const [html, css, js] = await Promise.all([
   readFile(sourcePath, "utf8"),
   readFile(cssPath, "utf8"),
-  readFile(jsPath, "utf8"),
+  build({
+    entryPoints:[jsPath], bundle:true, format:"iife", charset:"utf8",
+    target:["es2022"], write:false,
+  }).then(result=>result.outputFiles[0].text),
 ]);
 
 const styleTag = '<link rel="stylesheet" href="src/styles.css">';
-const scriptTag = '<script src="src/app.js"></script>';
+const scriptTag = '<script type="module" src="src/app.js"></script>';
 
 if (!html.includes(styleTag) || !html.includes(scriptTag)) {
   throw new Error("index.html 缺少约定的样式或脚本入口");

@@ -10,9 +10,9 @@
 
 - `index.html`：语义结构、字段和文案
 - `src/styles.css`：视觉样式
-- `src/app.js`：本地保存、搜索、复制和导入导出
+- `src/app.js` 和 `src/profile/`：页面入口、字段、迁移、存储、搜索、复制、院校档案及打印
 - `materials.html`：PDF 与证件照工具结构
-- `src/material-tools.js`：PDF 与图片处理逻辑
+- `src/material-tools.js` 和 `src/materials/`：材料入口、PDF、按需预览及照片处理
 - `src/material-core.mjs`：排序、角度和裁剪计算等纯函数
 - `scripts/build.mjs`：生成可离线打开的单文件版本
 - `tests/`：纯函数、结构、构建和隐私回归检查
@@ -32,6 +32,10 @@
 
 ```bash
 npm run check
+npx playwright install chromium
+npm run test:browser
 ```
 
 若修改字段，请同时确认搜索、复制、导出、导入和完成度统计仍能识别该字段。
+
+沿用三个 `tuimian-real-form-*-v2` 键，加载时不回写。新增字段时保留旧数据和迁移逻辑。用虚构的旧版记录验证升级、切换档案、下载与恢复。CI 会重新构建，对比发行文件并运行浏览器用例。

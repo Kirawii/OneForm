@@ -9,6 +9,8 @@ OneForm 的材料工具在构建时内联以下开源软件。发行页面不会
 | Pica | 10.0.2 | 浏览器端高质量图片缩放 | MIT |
 | esbuild | 0.25.12 | 构建单文件发行版 | MIT |
 
+浏览器测试使用 Playwright Test 1.66.1（Apache-2.0），仅供开发和 CI 使用，不打包进发行文件。
+
 完整许可证文本随各 npm 包提供，并可从对应项目仓库查看：
 
 - https://github.com/Hopding/pdf-lib

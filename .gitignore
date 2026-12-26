@@ -2,6 +2,8 @@ _private/
 *.local.json
 *.tuimian
 node_modules/
+test-results/
+playwright-report/
 npm-debug.log*
 .DS_Store
 Thumbs.db
