@@ -48,11 +48,68 @@ function dynamicData(){
 function profileData(){
   // Keep unrendered legacy fields, but do not resurrect deleted rows.
   const extra=Object.fromEntries(Object.entries(retained.profile||{}).filter(([key])=>key!=='researchTraining'&&!rowKey(key)));
-  return {...extra,...data(),dynamicTables:dynamicData()}
+  return {...extra,...data(),dynamicTables:dynamicData(),schoolBook:schools}
 }
 function setData(obj){
   fields().forEach(e=>{if(!e.dataset.rowField)e.value=obj[e.dataset.key]??''})
 }
+// The active school lives in the original form keys. Only inactive records need copies.
+const schoolSelect=document.getElementById('schoolSelect');
+let schools={active:'默认档案',others:[]};
+function validSchoolBook(book){
+  const allowed=new Set([...document.querySelectorAll('#application [data-key]')].map(e=>e.dataset.key));
+  const nameOK=name=>typeof name==='string'&&name.trim().length&&name.length<=80;
+  const checks=obj=>isObject(obj)&&Object.values(obj).every(x=>typeof x==='boolean');
+  if(!isObject(book)||!nameOK(book.active)||!Array.isArray(book.others))return false;
+  const names=new Set([book.active]);
+  for(const item of book.others){
+    if(!isObject(item)||!nameOK(item.name)||names.has(item.name)||!checks(item.materials)||!checks(item.submit)
+       ||!isObject(item.values)||Object.entries(item.values).some(([key,x])=>!allowed.has(key)||typeof x!=='string'))return false;
+    names.add(item.name)
+  }
+  return true
+}
+function renderSchools(){
+  const names=[schools.active,...schools.others.map(item=>item.name)];
+  schoolSelect.replaceChildren(...names.map(name=>new Option(name,name)));
+  document.getElementById('removeSchool').disabled=!schools.others.length;
+}
+function activateSchool(next,discard=false){
+  const inputs=[...document.querySelectorAll('#application [data-key]')];
+  const current={
+    name:schools.active,
+    values:Object.fromEntries(inputs.map(el=>[el.dataset.key,el.value])),
+    materials:checkData('[data-check]'),submit:checkData('[data-submit-check]')
+  };
+  schools.others=schools.others.filter(item=>item.name!==next.name);
+  if(!discard)schools.others.push(current);
+  schools.active=next.name;
+  for(const el of inputs)el.value=next.values[el.dataset.key]??'';
+  loadChecks('[data-check]',next.materials);
+  loadChecks('[data-submit-check]',next.submit);
+  renderSchools();
+  save();
+  filterProfile()
+}
+function editSchool(create){
+  const name=prompt('院校档案名称（最多 80 字）',create?'':schools.active)?.trim();
+  if(!name||(!create&&name===schools.active))return;
+  if(name.length>80||name===schools.active||schools.others.some(x=>x.name===name))return toast('名称过长或已存在');
+  if(create)activateSchool({name,values:{},materials:{},submit:{}});
+  else{schools.active=name;renderSchools();save();filterProfile()}
+}
+function initSchools(){
+  schoolSelect.onchange=()=>{
+    const next=schools.others.find(item=>item.name===schoolSelect.value);
+    if(next)activateSchool(next)
+  };
+  document.getElementById('newSchool').onclick=()=>editSchool(true);
+  document.getElementById('renameSchool').onclick=()=>editSchool(false);
+  document.getElementById('removeSchool').onclick=()=>{
+    if(schools.others.length&&confirm('删除“'+schools.active+'”及该档案的申请信息和勾选？'))activateSchool(schools.others[0],true)
+  }
+}
+
 const SNAPSHOT_KEY='oneform-previous-v1';
 const STORAGE_KEYS=[PROFILE_KEY,CHECK_KEY,SUBMIT_KEY];
 let original=null, retained={}, sessionSaved=false, dirty=false;
@@ -129,6 +186,8 @@ function save(show=false){
 }
 function displayProfile(record){
   retained=record;
+  schools=record.profile.schoolBook??{active:'默认档案',others:[]};
+  renderSchools();
   restoreDynamicTables(record.profile);
   setData(record.profile);
   loadChecks('[data-check]',record.materials);
@@ -202,31 +261,34 @@ function labelFor(e){
 }
 function copySection(id){
   const s=document.getElementById(id);
-  const lines=[...s.querySelectorAll('[data-key]')].filter(e=>e.value.trim()).map(e=>`${labelFor(e)}：${e.value.trim()}`);
+  const lines=[...s.querySelectorAll('[data-key]')].filter(e=>!e.closest('.hidden')&&e.value.trim()).map(e=>`${labelFor(e)}：${e.value.trim()}`);
   copyText(lines.join('\n\n'))
 }
 function copyTable(id,title){
   const table=document.getElementById(id),headers=[...table.querySelectorAll('thead th:not(.action-column)')].map(x=>x.innerText.trim());
-  const rows=tableRows(id).map(vals=>{
+  const rows=tableRows(id,true).map(vals=>{
     if(!vals.some(Boolean))return '';
     return headers.map((h,i)=>`${h}：${vals[i]||''}`).join('；')
   }).filter(Boolean);
+  if(!rows.length)return toast('该表还没有内容');
   copyText(`【${title}】\n${rows.join('\n')}`)
 }
 function renderFilenames(){
   const n=data().nameCn||'姓名';
+  const box=document.getElementById('filenameList');
+  if(box.dataset.name===n)return;
+  box.dataset.name=n;
   const files=[
     `${n}_推免申请表.pdf`,`${n}_身份证.pdf`,`${n}_学籍在线验证报告.pdf`,
     `${n}_本科成绩单.pdf`,`${n}_成绩排名证明.pdf`,`${n}_外语成绩证明.pdf`,
     `${n}_学术成果及竞赛证明.pdf`,`${n}_荣誉奖励证明.pdf`,
     `${n}_实践经历证明.pdf`,`${n}_个人简历.pdf`
   ];
-  const box=document.getElementById('filenameList');
   box.innerHTML=files.map(f=>`<div class="filename"><span>${esc(f)}</span><button class="btn small" data-file="${escAttr(f)}">复制</button></div>`).join('');
   box.querySelectorAll('[data-file]').forEach(b=>b.onclick=()=>copyText(b.dataset.file))
 }
 function copyFilenames(){
-  copyText([...document.querySelectorAll('#filenameList .filename span')].map(x=>x.innerText).join('\n'))
+  copyText([...document.querySelectorAll('#filenameList .filename:not(.hidden) span')].map(x=>x.innerText).join('\n'))
 }
 function updateProgress(){
   const important=new Set(['nameCn','namePinyin','idNumber','ethnicity','gender','politicalStatus',
@@ -240,7 +302,10 @@ function updateProgress(){
   const pct=Math.round(filled/total*100);document.getElementById('progressBar').style.width=pct+'%';
   document.getElementById('progressText').innerText=pct+'%'
 }
-function render(){renderFilenames();updateProgress();updateCheckStyles()}
+function render(){
+  renderFilenames();updateProgress();updateCheckStyles();
+  if(searchBox.value)filterProfile()
+}
 function copyCore(){
   const d=data();
   copyText([
@@ -259,8 +324,8 @@ function copyAll(){
   }).filter(Boolean);copyText(chunks.join('\n\n'))
 }
 function sanitize(s){return s.replace(/[,，、#]/g,m=>m==='，'?';':'').replace(/\s*;\s*/g,'；').replace(/；+/g,'；')}
-function tableRows(id){
-  return [...document.querySelectorAll(`#${id} tbody tr`)].map(row=>
+function tableRows(id,visibleOnly=false){
+  return [...document.querySelectorAll(`#${id} tbody tr`)].filter(row=>!visibleOnly||!row.classList.contains("hidden")).map(row=>
     [...row.querySelectorAll('input,textarea,select')].map(input=>input.value.trim())
   )
 }
@@ -288,6 +353,10 @@ function validateRecord({profile,materials,submit},importing=true){
   const keys=new Set(fields().map(e=>e.dataset.key));
   let known=false;
   for(const [key,value] of Object.entries(profile)){
+    if(key==='schoolBook'){
+      if(!validSchoolBook(value))throw Error('院校档案格式错误');
+      continue
+    }
     if(key==='dynamicTables')continue;
     if(!isFieldValue(value))throw Error('字段内容不正确');
     if(rowKey(key)&&Number(key.match(/[0-9]+/)[0])>10000)throw Error('表格行号异常');
@@ -331,8 +400,8 @@ function applyImport(){
     if(dirty)return showWarning('请先保存当前更改，再导入备份。',true);
     if(!commitProfile(record,true))return;
     displayProfile(record);
-    document.getElementById('search').value='';
-    document.getElementById('search').dispatchEvent(new Event('input'));
+    if(document.body.classList.contains('compact'))copyModeButton.click();
+    clearSearch();
     toast('备份已导入')
   })
 }
@@ -372,6 +441,7 @@ function initTableCopyButtons(root=document){
     const column=[...row.children].indexOf(cell);
     const heading=table.querySelectorAll('thead th')[column]?.innerText.trim()||'该字段';
     input.setAttribute('aria-label',heading);
+    cell.dataset.label=heading;
     const wrap=document.createElement('div'),button=document.createElement('button');
     wrap.className='table-input-wrap';
     button.type='button';
@@ -422,6 +492,7 @@ function restoreDynamicTables(profile={}){
 }
 function addTableRow(id){
   const config=dynamicTableConfigs[id];if(!config)return;
+  clearSearch();
   const rows=dynamicData()[config.storageKey]||[];rows.push({});renderDynamicTable(id,rows);save(false);
   document.querySelector(`#${id} tbody tr:last-child input`)?.focus()
 }
@@ -430,7 +501,7 @@ document.addEventListener('click',event=>{
   const table=button.closest('table'),config=dynamicTableConfigs[table.id],rows=dynamicData()[config.storageKey]||[];
   const index=Number(button.dataset.removeRow),hasContent=Object.values(rows[index]||{}).some(Boolean);
   if(hasContent&&!confirm('确定删除这一项吗？'))return;
-  rows.splice(index,1);renderDynamicTable(table.id,rows);save(false)
+  rows.splice(index,1);renderDynamicTable(table.id,rows);save(false);filterProfile()
 });
 restoreDynamicTables();
 initTableCopyButtons();
@@ -456,17 +527,83 @@ document.getElementById('fileInput').addEventListener('change',async e=>{
   }catch{document.getElementById('importError').textContent='无法读取该文件'}
   e.target.value=''
 });
-document.getElementById('search').addEventListener('input',e=>{
-  const q=e.target.value.trim().toLowerCase();let count=0;
-  document.querySelectorAll('.field,.card,tbody tr').forEach(x=>{
-    const headings=x.closest('table')?.querySelector('thead')?.innerText||'';
-    const text=((x.dataset.search||'')+' '+headings+' '+x.innerText+' '+[...x.querySelectorAll('input,textarea')].map(a=>a.value).join(' ')).toLowerCase();
-    const ok=!q||text.includes(q);x.classList.toggle('hidden',!ok);if(ok)count++
-  });
-  document.querySelectorAll('main section').forEach(s=>{
-    const items=[...s.querySelectorAll('.field,.card,tbody tr')];if(!items.length)return;
-    s.style.display=!q||items.some(x=>!x.classList.contains('hidden'))?'':'none'
-  })
+const searchBox=document.getElementById('search');
+const copyModeButton=document.getElementById('copyMode');
+const searchStatus=document.getElementById('searchStatus');
+const aliases={
+  phone:'手机 手机号 手机号码',email:'邮箱 邮件 email',idNumber:'身份证 身份证号',
+  namePinyin:'拼音 pinyin',rankNumber:'名次 专业排名',averageScore:'均分 加权平均分',gpa:'绩点',
+  universityCodeName:'学校 大学 院校',college:'学院',targetSupervisor:'导师 导师姓名',
+  personalStatement:'自述 自我介绍',postalCode:'邮编',studentId:'学号',
+  languageTable:'外语 英语 英语水平 四级 六级 雅思 托福',competitionTable:'学科竞赛 比赛',
+  researchTable:'科研 科研训练 项目经历',awardTable:'奖励 荣誉 获奖 奖学金'
+};
+function matchesItem(item,q){
+  const section=item.closest('section');
+  const table=item.closest('table');
+  const key=item.querySelector('[data-key]')?.dataset.key;
+  return [
+    section.querySelector('h3').textContent,table?.querySelector('thead').textContent,
+    aliases[table?.id],aliases[key],item.dataset.search,item.textContent,
+    ...[...item.querySelectorAll('[data-key]')].map(el=>el.value)
+  ].join(' ').toLowerCase().includes(q)
+}
+function filterProfile(){
+  const q=searchBox.value.trim().toLowerCase();
+  const compact=copyModeButton.getAttribute('aria-pressed')==='true';
+  let count=0;
+  for(const section of document.querySelectorAll('main section')){
+    let hits=0;
+    for(const item of section.querySelectorAll('.field,tbody tr,.check,.filename')){
+      const values=[...item.querySelectorAll('[data-key]')];
+      for(const el of values)el.closest('.field,td').classList.toggle('blank-cell',compact&&!el.value.trim());
+      const editing=item.contains(document.activeElement);
+      const visible=(!compact||values.some(e=>e.value.trim()))&&(!q||editing||matchesItem(item,q));
+      item.classList.toggle('hidden',!visible);
+      if(visible)hits++;
+    }
+    for(const wrap of section.querySelectorAll('.tablewrap')){
+      const hidden=!wrap.querySelector('tbody tr:not(.hidden)');
+      wrap.hidden=hidden;
+      const heading=wrap.previousElementSibling;
+      if(heading?.classList.contains('subhead')||wrap.querySelector('#competitionTable'))heading.hidden=hidden
+    }
+    for(const button of section.querySelectorAll('.actions button')){
+      const originalLabel=button.dataset.label||button.textContent;
+      button.dataset.label=originalLabel;
+      if(['复制本节','复制表格','复制文件名清单'].includes(originalLabel))button.textContent=q?'复制显示项':originalLabel;
+      if(originalLabel==='复制去标点版')button.hidden=Boolean(q);
+    }
+    count+=hits;
+    section.hidden=!hits;
+    const link=document.querySelector('#nav a[href="#'+section.id+'"]');
+    link.hidden=compact&&!hits&&!q;
+  }
+  searchStatus.hidden=!q&&count>0;
+  searchStatus.textContent=count?'找到 '+count+' 项':q?'没有找到匹配项，请换个关键词或清空搜索。':'暂无已填资料，点击“返回编辑”开始填写。'
+}
+function clearSearch(){
+  searchBox.value='';
+  filterProfile()
+}
+searchBox.addEventListener('input',filterProfile);
+document.addEventListener('focusout',event=>{
+  if(searchBox.value&&event.target.matches('[data-key]'))requestAnimationFrame(filterProfile)
+});
+searchBox.addEventListener('keydown',e=>{if(e.key==='Escape')clearSearch()});
+copyModeButton.addEventListener('click',()=>{
+  const enabled=copyModeButton.getAttribute('aria-pressed')!=='true';
+  copyModeButton.setAttribute('aria-pressed',String(enabled));
+  copyModeButton.textContent=enabled?'返回编辑':'分屏复制';
+  document.body.classList.toggle('compact',enabled);
+  for(const el of fields())el.readOnly=enabled;
+  filterProfile()
+});
+document.getElementById('nav').addEventListener('click',e=>{
+  const link=e.target.closest('a');
+  if(!link)return;
+  if(searchBox.value)clearSearch();
+  if(document.getElementById(link.hash.slice(1)).hidden)copyModeButton.click()
 });
 const obs=new IntersectionObserver(es=>es.forEach(e=>{
   if(e.isIntersecting)document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id))
@@ -504,4 +641,6 @@ function preparePrint(){
 }
 window.addEventListener('beforeprint',preparePrint);
 window.addEventListener('afterprint',()=>document.getElementById('printProfile')?.remove());
+initSchools();
 load();
+filterProfile();

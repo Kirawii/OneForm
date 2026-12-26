@@ -46,7 +46,8 @@
     <button class="btn small" id="refreshProfile" hidden>重新载入</button>
   </div>
   <div class="toolbar">
-    <div class="search"><span aria-hidden="true">⌕</span><input id="search" aria-label="搜索资料" placeholder="搜索资料，如成绩、竞赛、导师"></div>
+    <div class="search"><input id="search" type="search" aria-label="搜索资料" placeholder="搜索栏目、字段或已填内容"></div>
+    <button id="copyMode" class="btn" aria-pressed="false">分屏复制</button>
     <button class="btn" onclick="save(true)">保存</button>
     <details class="tools-menu">
       <summary class="btn">更多</summary>
@@ -62,6 +63,7 @@
     </details>
   </div>
 
+  <div id="searchStatus" role="status" hidden></div>
   <section id="basic">
     <div class="head">
       <div><h3>基本信息</h3></div>
@@ -341,6 +343,14 @@
     <div class="head">
       <div><h3>申请信息</h3><p>填写本次申请的学校、专业和意向导师。</p></div>
       <div class="actions"><button class="btn small" onclick="copySection('application')">复制本节</button></div>
+    </div>
+    <div class="school-bar">
+      <label for="schoolSelect">院校档案</label>
+      <select id="schoolSelect"><option>默认档案</option></select>
+      <button class="btn small" id="newSchool">新增</button>
+      <button class="btn small" id="renameSchool">改名</button>
+      <button class="btn small" id="removeSchool" disabled>删除</button>
+      <p>各院校分别保存申请信息、材料和提交勾选，其他资料共用。</p>
     </div>
     <div class="grid three">
       <div class="field" data-search="">

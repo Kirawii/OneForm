@@ -50,7 +50,6 @@ nav a.active{background:var(--accent2);color:var(--accent);font-weight:600}
   border:1px solid var(--line);border-radius:15px
 }
 .search{position:relative;flex:1}
-.search span{position:absolute;left:13px;top:9px;color:var(--muted)}
 .search input{
   width:100%;height:40px;padding:0 13px 0 37px;border:1px solid var(--line);
   border-radius:11px;background:var(--panel);color:var(--text);outline:none
@@ -190,15 +189,95 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
 .modalhead{justify-content:space-between;border-bottom:1px solid var(--line)}
 .modalbody{padding:16px}.modalbody textarea{min-height:370px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 .modalfoot{justify-content:flex-end;border-top:1px solid var(--line)}
-.mobile{display:none}
-@media(max-width:1050px){
-  .app{grid-template-columns:1fr}.side{display:none}.mobile{display:inline-flex}.toolbar{top:9px}
-  .derived,.grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}.span3{grid-column:span 2}
+/* Keep the desktop directory usable alongside a school application window. */
+[hidden],.hidden{display:none!important}
+:root{--muted:#60635c;--warn:#8b490c}
+.search input{padding:0 12px}
+.search input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+#searchStatus{margin:0 0 14px;padding-left:4px;font-size:13px;color:var(--muted)}
+.school-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:13px;margin-bottom:20px}
+.school-bar select{width:min(220px,100%);font-size:13px}
+.school-bar p{width:100%;margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.btn:disabled{cursor:not-allowed;opacity:.5}
+#copyMode[aria-pressed=true]{color:var(--accent);background:var(--accent2);border-color:var(--accent)}
+#saveWarning:not([hidden])+.toolbar{position:relative;top:auto}
+.filename span{overflow-wrap:anywhere}
+.table-input-wrap{grid-template-columns:minmax(0,1fr) 28px}
+.tablewrap table{min-width:0;table-layout:fixed}
+#researchTable td:nth-child(5),#customTable td:nth-child(2){min-width:0}
+#researchTable th:nth-child(5){width:27%}
+#customTable th:nth-child(2){width:44%}
+th,td{padding:7px}
+td input:not([type]),td textarea{font-size:14px;padding-inline:7px}
+.compact section{padding:16px}
+.compact :is(.actions,.subhead button,.row-action,.action-column,.copystrip,.hint,.badge,.head p,.school-bar button,.school-bar p,.toolbar>button[onclick]){display:none}
+.compact .grid{display:block}
+.compact .field{display:grid;grid-template-columns:minmax(100px,30%) minmax(0,1fr) 32px;align-items:center;gap:6px;margin:4px 0}
+.compact .fieldtop{display:contents}
+.compact .fieldtools{grid-column:3;grid-row:1}
+.compact .field :is(input,textarea){grid-column:2;grid-row:1;min-width:0;font-size:14px}
+.compact .field textarea{min-height:64px}
+.compact .head{margin-bottom:10px}
+.compact .copy-icon{color:var(--accent);background:var(--accent2)}
+
+.compact :is(.field,td).blank-cell{display:none!important}
+.compact .tablewrap table,.compact .tablewrap tbody{display:block}
+.compact .tablewrap thead{display:none}
+.compact .tablewrap tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+.compact .tablewrap tr:last-child{border:0}
+.compact .tablewrap td:not(.row-action){display:block;padding:0;min-width:0;border:0}
+.compact .tablewrap td[data-label]::before{display:block;content:attr(data-label);color:var(--muted);font-size:12px;margin-bottom:5px}
+.compact .tablewrap .row-action{display:none}
+.compact #researchTable td:nth-child(5),.compact #customTable td:nth-child(2){grid-column:1/-1}
+
+@media(max-width:1280px){
+  .app{grid-template-columns:200px minmax(0,1fr);gap:14px;padding:14px}
+  section{padding:18px}
+  .side{padding:12px;top:14px;height:calc(100dvh - 28px)}
 }
-@media(max-width:700px){
-  .app{padding:9px}.toolbar{flex-wrap:wrap}.search{flex-basis:100%;order:-1}
-  .hero,section{padding:17px}.grid,.grid.three,.derived,.checks{grid-template-columns:1fr}
-  .span2,.span3{grid-column:span 1}.head{flex-direction:column}.desktop{display:none}
+@media(max-width:1080px){
+  .tablewrap table,.tablewrap tbody{display:block}
+  .tablewrap thead{display:none}
+  .tablewrap tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+  .tablewrap tr:last-child{border:0}
+  .tablewrap td{display:block;padding:0;min-width:0;border:0}
+  .tablewrap td[data-label]::before{display:block;content:attr(data-label);color:var(--muted);font-size:12px;margin-bottom:5px}
+  .tablewrap .row-action{align-self:end;justify-self:end}
+  #researchTable td:nth-child(5),#customTable td:nth-child(2){grid-column:1/-1}
+
+  .app{grid-template-columns:150px minmax(0,1fr);padding:10px;gap:10px}
+  .side{display:flex;top:10px;height:calc(100dvh - 20px);padding:9px}
+  .side-bottom a.btn{font-size:11px;padding:0 4px}
+  .brand p,.storage-note{display:none}
+  .brand{padding-bottom:8px}
+  .toolbar{top:10px;gap:6px}
+  .toolbar .btn{font-size:13px;padding:0 10px}
+  .grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .span3{grid-column:span 2}
+}
+@media(max-width:860px){
+  .grid,.grid.three,.checks{grid-template-columns:1fr;gap:12px}
+  .span2,.span3{grid-column:span 1}
+  .head,.toolbar,.actions{flex-wrap:wrap;gap:7px}
+  .toolbar .search{min-width:130px;order:0}
+  .toolbar input{font-size:13px}
+  .tools-menu{margin-left:auto}
+  .app section{padding:14px}
+}
+@media(max-width:640px){
+  .app{display:block}
+  .side{position:static;height:auto;padding:8px;margin:0 0 8px;flex-direction:row;align-items:center;gap:6px}
+  .brand,.progress{display:none}
+  .side nav{display:flex;min-width:0;flex:1;padding:0}
+  .side nav a{white-space:nowrap}
+  .side-bottom{margin:0;padding:0;border:0}
+  .toolbar .search{flex-basis:100%}
+  section{scroll-margin-top:130px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *{transition:none!important}
 }
 #printProfile{display:none}
 @media print{
@@ -252,7 +331,8 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
     <button class="btn small" id="refreshProfile" hidden>重新载入</button>
   </div>
   <div class="toolbar">
-    <div class="search"><span aria-hidden="true">⌕</span><input id="search" aria-label="搜索资料" placeholder="搜索资料，如成绩、竞赛、导师"></div>
+    <div class="search"><input id="search" type="search" aria-label="搜索资料" placeholder="搜索栏目、字段或已填内容"></div>
+    <button id="copyMode" class="btn" aria-pressed="false">分屏复制</button>
     <button class="btn" onclick="save(true)">保存</button>
     <details class="tools-menu">
       <summary class="btn">更多</summary>
@@ -268,6 +348,7 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
     </details>
   </div>
 
+  <div id="searchStatus" role="status" hidden></div>
   <section id="basic">
     <div class="head">
       <div><h3>基本信息</h3></div>
@@ -548,6 +629,14 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
       <div><h3>申请信息</h3><p>填写本次申请的学校、专业和意向导师。</p></div>
       <div class="actions"><button class="btn small" onclick="copySection('application')">复制本节</button></div>
     </div>
+    <div class="school-bar">
+      <label for="schoolSelect">院校档案</label>
+      <select id="schoolSelect"><option>默认档案</option></select>
+      <button class="btn small" id="newSchool">新增</button>
+      <button class="btn small" id="renameSchool">改名</button>
+      <button class="btn small" id="removeSchool" disabled>删除</button>
+      <p>各院校分别保存申请信息、材料和提交勾选，其他资料共用。</p>
+    </div>
     <div class="grid three">
       <div class="field" data-search="">
         <div class="fieldtop"><label>招生类型</label><div class="fieldtools"><button class="icon" onclick="copyKey('admissionType')">⧉</button></div></div>
@@ -756,11 +845,68 @@ function dynamicData(){
 function profileData(){
   // Keep unrendered legacy fields, but do not resurrect deleted rows.
   const extra=Object.fromEntries(Object.entries(retained.profile||{}).filter(([key])=>key!=='researchTraining'&&!rowKey(key)));
-  return {...extra,...data(),dynamicTables:dynamicData()}
+  return {...extra,...data(),dynamicTables:dynamicData(),schoolBook:schools}
 }
 function setData(obj){
   fields().forEach(e=>{if(!e.dataset.rowField)e.value=obj[e.dataset.key]??''})
 }
+// The active school lives in the original form keys. Only inactive records need copies.
+const schoolSelect=document.getElementById('schoolSelect');
+let schools={active:'默认档案',others:[]};
+function validSchoolBook(book){
+  const allowed=new Set([...document.querySelectorAll('#application [data-key]')].map(e=>e.dataset.key));
+  const nameOK=name=>typeof name==='string'&&name.trim().length&&name.length<=80;
+  const checks=obj=>isObject(obj)&&Object.values(obj).every(x=>typeof x==='boolean');
+  if(!isObject(book)||!nameOK(book.active)||!Array.isArray(book.others))return false;
+  const names=new Set([book.active]);
+  for(const item of book.others){
+    if(!isObject(item)||!nameOK(item.name)||names.has(item.name)||!checks(item.materials)||!checks(item.submit)
+       ||!isObject(item.values)||Object.entries(item.values).some(([key,x])=>!allowed.has(key)||typeof x!=='string'))return false;
+    names.add(item.name)
+  }
+  return true
+}
+function renderSchools(){
+  const names=[schools.active,...schools.others.map(item=>item.name)];
+  schoolSelect.replaceChildren(...names.map(name=>new Option(name,name)));
+  document.getElementById('removeSchool').disabled=!schools.others.length;
+}
+function activateSchool(next,discard=false){
+  const inputs=[...document.querySelectorAll('#application [data-key]')];
+  const current={
+    name:schools.active,
+    values:Object.fromEntries(inputs.map(el=>[el.dataset.key,el.value])),
+    materials:checkData('[data-check]'),submit:checkData('[data-submit-check]')
+  };
+  schools.others=schools.others.filter(item=>item.name!==next.name);
+  if(!discard)schools.others.push(current);
+  schools.active=next.name;
+  for(const el of inputs)el.value=next.values[el.dataset.key]??'';
+  loadChecks('[data-check]',next.materials);
+  loadChecks('[data-submit-check]',next.submit);
+  renderSchools();
+  save();
+  filterProfile()
+}
+function editSchool(create){
+  const name=prompt('院校档案名称（最多 80 字）',create?'':schools.active)?.trim();
+  if(!name||(!create&&name===schools.active))return;
+  if(name.length>80||name===schools.active||schools.others.some(x=>x.name===name))return toast('名称过长或已存在');
+  if(create)activateSchool({name,values:{},materials:{},submit:{}});
+  else{schools.active=name;renderSchools();save();filterProfile()}
+}
+function initSchools(){
+  schoolSelect.onchange=()=>{
+    const next=schools.others.find(item=>item.name===schoolSelect.value);
+    if(next)activateSchool(next)
+  };
+  document.getElementById('newSchool').onclick=()=>editSchool(true);
+  document.getElementById('renameSchool').onclick=()=>editSchool(false);
+  document.getElementById('removeSchool').onclick=()=>{
+    if(schools.others.length&&confirm('删除“'+schools.active+'”及该档案的申请信息和勾选？'))activateSchool(schools.others[0],true)
+  }
+}
+
 const SNAPSHOT_KEY='oneform-previous-v1';
 const STORAGE_KEYS=[PROFILE_KEY,CHECK_KEY,SUBMIT_KEY];
 let original=null, retained={}, sessionSaved=false, dirty=false;
@@ -837,6 +983,8 @@ function save(show=false){
 }
 function displayProfile(record){
   retained=record;
+  schools=record.profile.schoolBook??{active:'默认档案',others:[]};
+  renderSchools();
   restoreDynamicTables(record.profile);
   setData(record.profile);
   loadChecks('[data-check]',record.materials);
@@ -910,31 +1058,34 @@ function labelFor(e){
 }
 function copySection(id){
   const s=document.getElementById(id);
-  const lines=[...s.querySelectorAll('[data-key]')].filter(e=>e.value.trim()).map(e=>`${labelFor(e)}：${e.value.trim()}`);
+  const lines=[...s.querySelectorAll('[data-key]')].filter(e=>!e.closest('.hidden')&&e.value.trim()).map(e=>`${labelFor(e)}：${e.value.trim()}`);
   copyText(lines.join('\n\n'))
 }
 function copyTable(id,title){
   const table=document.getElementById(id),headers=[...table.querySelectorAll('thead th:not(.action-column)')].map(x=>x.innerText.trim());
-  const rows=tableRows(id).map(vals=>{
+  const rows=tableRows(id,true).map(vals=>{
     if(!vals.some(Boolean))return '';
     return headers.map((h,i)=>`${h}：${vals[i]||''}`).join('；')
   }).filter(Boolean);
+  if(!rows.length)return toast('该表还没有内容');
   copyText(`【${title}】\n${rows.join('\n')}`)
 }
 function renderFilenames(){
   const n=data().nameCn||'姓名';
+  const box=document.getElementById('filenameList');
+  if(box.dataset.name===n)return;
+  box.dataset.name=n;
   const files=[
     `${n}_推免申请表.pdf`,`${n}_身份证.pdf`,`${n}_学籍在线验证报告.pdf`,
     `${n}_本科成绩单.pdf`,`${n}_成绩排名证明.pdf`,`${n}_外语成绩证明.pdf`,
     `${n}_学术成果及竞赛证明.pdf`,`${n}_荣誉奖励证明.pdf`,
     `${n}_实践经历证明.pdf`,`${n}_个人简历.pdf`
   ];
-  const box=document.getElementById('filenameList');
   box.innerHTML=files.map(f=>`<div class="filename"><span>${esc(f)}</span><button class="btn small" data-file="${escAttr(f)}">复制</button></div>`).join('');
   box.querySelectorAll('[data-file]').forEach(b=>b.onclick=()=>copyText(b.dataset.file))
 }
 function copyFilenames(){
-  copyText([...document.querySelectorAll('#filenameList .filename span')].map(x=>x.innerText).join('\n'))
+  copyText([...document.querySelectorAll('#filenameList .filename:not(.hidden) span')].map(x=>x.innerText).join('\n'))
 }
 function updateProgress(){
   const important=new Set(['nameCn','namePinyin','idNumber','ethnicity','gender','politicalStatus',
@@ -948,7 +1099,10 @@ function updateProgress(){
   const pct=Math.round(filled/total*100);document.getElementById('progressBar').style.width=pct+'%';
   document.getElementById('progressText').innerText=pct+'%'
 }
-function render(){renderFilenames();updateProgress();updateCheckStyles()}
+function render(){
+  renderFilenames();updateProgress();updateCheckStyles();
+  if(searchBox.value)filterProfile()
+}
 function copyCore(){
   const d=data();
   copyText([
@@ -967,8 +1121,8 @@ function copyAll(){
   }).filter(Boolean);copyText(chunks.join('\n\n'))
 }
 function sanitize(s){return s.replace(/[,，、#]/g,m=>m==='，'?';':'').replace(/\s*;\s*/g,'；').replace(/；+/g,'；')}
-function tableRows(id){
-  return [...document.querySelectorAll(`#${id} tbody tr`)].map(row=>
+function tableRows(id,visibleOnly=false){
+  return [...document.querySelectorAll(`#${id} tbody tr`)].filter(row=>!visibleOnly||!row.classList.contains("hidden")).map(row=>
     [...row.querySelectorAll('input,textarea,select')].map(input=>input.value.trim())
   )
 }
@@ -996,6 +1150,10 @@ function validateRecord({profile,materials,submit},importing=true){
   const keys=new Set(fields().map(e=>e.dataset.key));
   let known=false;
   for(const [key,value] of Object.entries(profile)){
+    if(key==='schoolBook'){
+      if(!validSchoolBook(value))throw Error('院校档案格式错误');
+      continue
+    }
     if(key==='dynamicTables')continue;
     if(!isFieldValue(value))throw Error('字段内容不正确');
     if(rowKey(key)&&Number(key.match(/[0-9]+/)[0])>10000)throw Error('表格行号异常');
@@ -1039,8 +1197,8 @@ function applyImport(){
     if(dirty)return showWarning('请先保存当前更改，再导入备份。',true);
     if(!commitProfile(record,true))return;
     displayProfile(record);
-    document.getElementById('search').value='';
-    document.getElementById('search').dispatchEvent(new Event('input'));
+    if(document.body.classList.contains('compact'))copyModeButton.click();
+    clearSearch();
     toast('备份已导入')
   })
 }
@@ -1080,6 +1238,7 @@ function initTableCopyButtons(root=document){
     const column=[...row.children].indexOf(cell);
     const heading=table.querySelectorAll('thead th')[column]?.innerText.trim()||'该字段';
     input.setAttribute('aria-label',heading);
+    cell.dataset.label=heading;
     const wrap=document.createElement('div'),button=document.createElement('button');
     wrap.className='table-input-wrap';
     button.type='button';
@@ -1130,6 +1289,7 @@ function restoreDynamicTables(profile={}){
 }
 function addTableRow(id){
   const config=dynamicTableConfigs[id];if(!config)return;
+  clearSearch();
   const rows=dynamicData()[config.storageKey]||[];rows.push({});renderDynamicTable(id,rows);save(false);
   document.querySelector(`#${id} tbody tr:last-child input`)?.focus()
 }
@@ -1138,7 +1298,7 @@ document.addEventListener('click',event=>{
   const table=button.closest('table'),config=dynamicTableConfigs[table.id],rows=dynamicData()[config.storageKey]||[];
   const index=Number(button.dataset.removeRow),hasContent=Object.values(rows[index]||{}).some(Boolean);
   if(hasContent&&!confirm('确定删除这一项吗？'))return;
-  rows.splice(index,1);renderDynamicTable(table.id,rows);save(false)
+  rows.splice(index,1);renderDynamicTable(table.id,rows);save(false);filterProfile()
 });
 restoreDynamicTables();
 initTableCopyButtons();
@@ -1164,17 +1324,83 @@ document.getElementById('fileInput').addEventListener('change',async e=>{
   }catch{document.getElementById('importError').textContent='无法读取该文件'}
   e.target.value=''
 });
-document.getElementById('search').addEventListener('input',e=>{
-  const q=e.target.value.trim().toLowerCase();let count=0;
-  document.querySelectorAll('.field,.card,tbody tr').forEach(x=>{
-    const headings=x.closest('table')?.querySelector('thead')?.innerText||'';
-    const text=((x.dataset.search||'')+' '+headings+' '+x.innerText+' '+[...x.querySelectorAll('input,textarea')].map(a=>a.value).join(' ')).toLowerCase();
-    const ok=!q||text.includes(q);x.classList.toggle('hidden',!ok);if(ok)count++
-  });
-  document.querySelectorAll('main section').forEach(s=>{
-    const items=[...s.querySelectorAll('.field,.card,tbody tr')];if(!items.length)return;
-    s.style.display=!q||items.some(x=>!x.classList.contains('hidden'))?'':'none'
-  })
+const searchBox=document.getElementById('search');
+const copyModeButton=document.getElementById('copyMode');
+const searchStatus=document.getElementById('searchStatus');
+const aliases={
+  phone:'手机 手机号 手机号码',email:'邮箱 邮件 email',idNumber:'身份证 身份证号',
+  namePinyin:'拼音 pinyin',rankNumber:'名次 专业排名',averageScore:'均分 加权平均分',gpa:'绩点',
+  universityCodeName:'学校 大学 院校',college:'学院',targetSupervisor:'导师 导师姓名',
+  personalStatement:'自述 自我介绍',postalCode:'邮编',studentId:'学号',
+  languageTable:'外语 英语 英语水平 四级 六级 雅思 托福',competitionTable:'学科竞赛 比赛',
+  researchTable:'科研 科研训练 项目经历',awardTable:'奖励 荣誉 获奖 奖学金'
+};
+function matchesItem(item,q){
+  const section=item.closest('section');
+  const table=item.closest('table');
+  const key=item.querySelector('[data-key]')?.dataset.key;
+  return [
+    section.querySelector('h3').textContent,table?.querySelector('thead').textContent,
+    aliases[table?.id],aliases[key],item.dataset.search,item.textContent,
+    ...[...item.querySelectorAll('[data-key]')].map(el=>el.value)
+  ].join(' ').toLowerCase().includes(q)
+}
+function filterProfile(){
+  const q=searchBox.value.trim().toLowerCase();
+  const compact=copyModeButton.getAttribute('aria-pressed')==='true';
+  let count=0;
+  for(const section of document.querySelectorAll('main section')){
+    let hits=0;
+    for(const item of section.querySelectorAll('.field,tbody tr,.check,.filename')){
+      const values=[...item.querySelectorAll('[data-key]')];
+      for(const el of values)el.closest('.field,td').classList.toggle('blank-cell',compact&&!el.value.trim());
+      const editing=item.contains(document.activeElement);
+      const visible=(!compact||values.some(e=>e.value.trim()))&&(!q||editing||matchesItem(item,q));
+      item.classList.toggle('hidden',!visible);
+      if(visible)hits++;
+    }
+    for(const wrap of section.querySelectorAll('.tablewrap')){
+      const hidden=!wrap.querySelector('tbody tr:not(.hidden)');
+      wrap.hidden=hidden;
+      const heading=wrap.previousElementSibling;
+      if(heading?.classList.contains('subhead')||wrap.querySelector('#competitionTable'))heading.hidden=hidden
+    }
+    for(const button of section.querySelectorAll('.actions button')){
+      const originalLabel=button.dataset.label||button.textContent;
+      button.dataset.label=originalLabel;
+      if(['复制本节','复制表格','复制文件名清单'].includes(originalLabel))button.textContent=q?'复制显示项':originalLabel;
+      if(originalLabel==='复制去标点版')button.hidden=Boolean(q);
+    }
+    count+=hits;
+    section.hidden=!hits;
+    const link=document.querySelector('#nav a[href="#'+section.id+'"]');
+    link.hidden=compact&&!hits&&!q;
+  }
+  searchStatus.hidden=!q&&count>0;
+  searchStatus.textContent=count?'找到 '+count+' 项':q?'没有找到匹配项，请换个关键词或清空搜索。':'暂无已填资料，点击“返回编辑”开始填写。'
+}
+function clearSearch(){
+  searchBox.value='';
+  filterProfile()
+}
+searchBox.addEventListener('input',filterProfile);
+document.addEventListener('focusout',event=>{
+  if(searchBox.value&&event.target.matches('[data-key]'))requestAnimationFrame(filterProfile)
+});
+searchBox.addEventListener('keydown',e=>{if(e.key==='Escape')clearSearch()});
+copyModeButton.addEventListener('click',()=>{
+  const enabled=copyModeButton.getAttribute('aria-pressed')!=='true';
+  copyModeButton.setAttribute('aria-pressed',String(enabled));
+  copyModeButton.textContent=enabled?'返回编辑':'分屏复制';
+  document.body.classList.toggle('compact',enabled);
+  for(const el of fields())el.readOnly=enabled;
+  filterProfile()
+});
+document.getElementById('nav').addEventListener('click',e=>{
+  const link=e.target.closest('a');
+  if(!link)return;
+  if(searchBox.value)clearSearch();
+  if(document.getElementById(link.hash.slice(1)).hidden)copyModeButton.click()
 });
 const obs=new IntersectionObserver(es=>es.forEach(e=>{
   if(e.isIntersecting)document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id))
@@ -1212,7 +1438,9 @@ function preparePrint(){
 }
 window.addEventListener('beforeprint',preparePrint);
 window.addEventListener('afterprint',()=>document.getElementById('printProfile')?.remove());
+initSchools();
 load();
+filterProfile();
 </script>
 </body>
 </html>

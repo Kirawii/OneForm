@@ -42,7 +42,6 @@ nav a.active{background:var(--accent2);color:var(--accent);font-weight:600}
   border:1px solid var(--line);border-radius:15px
 }
 .search{position:relative;flex:1}
-.search span{position:absolute;left:13px;top:9px;color:var(--muted)}
 .search input{
   width:100%;height:40px;padding:0 13px 0 37px;border:1px solid var(--line);
   border-radius:11px;background:var(--panel);color:var(--text);outline:none
@@ -182,15 +181,95 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
 .modalhead{justify-content:space-between;border-bottom:1px solid var(--line)}
 .modalbody{padding:16px}.modalbody textarea{min-height:370px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 .modalfoot{justify-content:flex-end;border-top:1px solid var(--line)}
-.mobile{display:none}
-@media(max-width:1050px){
-  .app{grid-template-columns:1fr}.side{display:none}.mobile{display:inline-flex}.toolbar{top:9px}
-  .derived,.grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}.span3{grid-column:span 2}
+/* Keep the desktop directory usable alongside a school application window. */
+[hidden],.hidden{display:none!important}
+:root{--muted:#60635c;--warn:#8b490c}
+.search input{padding:0 12px}
+.search input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+#searchStatus{margin:0 0 14px;padding-left:4px;font-size:13px;color:var(--muted)}
+.school-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:13px;margin-bottom:20px}
+.school-bar select{width:min(220px,100%);font-size:13px}
+.school-bar p{width:100%;margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.btn:disabled{cursor:not-allowed;opacity:.5}
+#copyMode[aria-pressed=true]{color:var(--accent);background:var(--accent2);border-color:var(--accent)}
+#saveWarning:not([hidden])+.toolbar{position:relative;top:auto}
+.filename span{overflow-wrap:anywhere}
+.table-input-wrap{grid-template-columns:minmax(0,1fr) 28px}
+.tablewrap table{min-width:0;table-layout:fixed}
+#researchTable td:nth-child(5),#customTable td:nth-child(2){min-width:0}
+#researchTable th:nth-child(5){width:27%}
+#customTable th:nth-child(2){width:44%}
+th,td{padding:7px}
+td input:not([type]),td textarea{font-size:14px;padding-inline:7px}
+.compact section{padding:16px}
+.compact :is(.actions,.subhead button,.row-action,.action-column,.copystrip,.hint,.badge,.head p,.school-bar button,.school-bar p,.toolbar>button[onclick]){display:none}
+.compact .grid{display:block}
+.compact .field{display:grid;grid-template-columns:minmax(100px,30%) minmax(0,1fr) 32px;align-items:center;gap:6px;margin:4px 0}
+.compact .fieldtop{display:contents}
+.compact .fieldtools{grid-column:3;grid-row:1}
+.compact .field :is(input,textarea){grid-column:2;grid-row:1;min-width:0;font-size:14px}
+.compact .field textarea{min-height:64px}
+.compact .head{margin-bottom:10px}
+.compact .copy-icon{color:var(--accent);background:var(--accent2)}
+
+.compact :is(.field,td).blank-cell{display:none!important}
+.compact .tablewrap table,.compact .tablewrap tbody{display:block}
+.compact .tablewrap thead{display:none}
+.compact .tablewrap tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+.compact .tablewrap tr:last-child{border:0}
+.compact .tablewrap td:not(.row-action){display:block;padding:0;min-width:0;border:0}
+.compact .tablewrap td[data-label]::before{display:block;content:attr(data-label);color:var(--muted);font-size:12px;margin-bottom:5px}
+.compact .tablewrap .row-action{display:none}
+.compact #researchTable td:nth-child(5),.compact #customTable td:nth-child(2){grid-column:1/-1}
+
+@media(max-width:1280px){
+  .app{grid-template-columns:200px minmax(0,1fr);gap:14px;padding:14px}
+  section{padding:18px}
+  .side{padding:12px;top:14px;height:calc(100dvh - 28px)}
 }
-@media(max-width:700px){
-  .app{padding:9px}.toolbar{flex-wrap:wrap}.search{flex-basis:100%;order:-1}
-  .hero,section{padding:17px}.grid,.grid.three,.derived,.checks{grid-template-columns:1fr}
-  .span2,.span3{grid-column:span 1}.head{flex-direction:column}.desktop{display:none}
+@media(max-width:1080px){
+  .tablewrap table,.tablewrap tbody{display:block}
+  .tablewrap thead{display:none}
+  .tablewrap tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+  .tablewrap tr:last-child{border:0}
+  .tablewrap td{display:block;padding:0;min-width:0;border:0}
+  .tablewrap td[data-label]::before{display:block;content:attr(data-label);color:var(--muted);font-size:12px;margin-bottom:5px}
+  .tablewrap .row-action{align-self:end;justify-self:end}
+  #researchTable td:nth-child(5),#customTable td:nth-child(2){grid-column:1/-1}
+
+  .app{grid-template-columns:150px minmax(0,1fr);padding:10px;gap:10px}
+  .side{display:flex;top:10px;height:calc(100dvh - 20px);padding:9px}
+  .side-bottom a.btn{font-size:11px;padding:0 4px}
+  .brand p,.storage-note{display:none}
+  .brand{padding-bottom:8px}
+  .toolbar{top:10px;gap:6px}
+  .toolbar .btn{font-size:13px;padding:0 10px}
+  .grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .span3{grid-column:span 2}
+}
+@media(max-width:860px){
+  .grid,.grid.three,.checks{grid-template-columns:1fr;gap:12px}
+  .span2,.span3{grid-column:span 1}
+  .head,.toolbar,.actions{flex-wrap:wrap;gap:7px}
+  .toolbar .search{min-width:130px;order:0}
+  .toolbar input{font-size:13px}
+  .tools-menu{margin-left:auto}
+  .app section{padding:14px}
+}
+@media(max-width:640px){
+  .app{display:block}
+  .side{position:static;height:auto;padding:8px;margin:0 0 8px;flex-direction:row;align-items:center;gap:6px}
+  .brand,.progress{display:none}
+  .side nav{display:flex;min-width:0;flex:1;padding:0}
+  .side nav a{white-space:nowrap}
+  .side-bottom{margin:0;padding:0;border:0}
+  .toolbar .search{flex-basis:100%}
+  section{scroll-margin-top:130px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *{transition:none!important}
 }
 #printProfile{display:none}
 @media print{
