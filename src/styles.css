@@ -192,7 +192,12 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
   .hero,section{padding:17px}.grid,.grid.three,.derived,.checks{grid-template-columns:1fr}
   .span2,.span3{grid-column:span 1}.head{flex-direction:column}.desktop{display:none}
 }
+#printProfile{display:none}
 @media print{
+  body:has(#printProfile)>.app,dialog{display:none!important}
+  #printProfile{display:block;font-size:11pt;line-height:1.5;overflow-wrap:anywhere}
+  #printProfile :is(h2,h3,strong){display:block;break-after:avoid}
+  #printProfile p{white-space:pre-wrap;margin:0 0 8pt}
   .page-heading,.subhead button,.row-action,.action-column,.table-copy{display:none!important}
   .side,.toolbar,.hero-actions,.actions,.fieldtools,.source-note,.toast{display:none!important}
   body{background:white;color:black}.app{display:block;padding:0}.hero,section{box-shadow:none;break-inside:avoid}

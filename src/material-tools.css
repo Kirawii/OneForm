@@ -76,6 +76,10 @@ a{color:inherit}
 .page-caption strong{font-size:11px}.page-caption span{margin-top:2px;color:var(--muted);font-size:10px}
 .status{min-height:20px;margin:12px 0 0;color:var(--muted);font-size:12px;line-height:1.6}
 .status.error{color:var(--danger)}
+#pdf-failures{overflow-wrap:anywhere}
+#pdf-tool[aria-busy=true] .drop-zone{cursor:wait;opacity:.6}
+#pdf-organize[hidden],.photo-empty[hidden]{display:none}
+.output-name-field input[type=number]{width:100%;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:9px}
 .performance-note{margin:14px 0 0;padding:10px 12px;border:1px solid #ead9b9;border-radius:10px;background:#fff9ed;color:#765323;font-size:12px;line-height:1.6}
 .export-progress{width:100%;height:7px;display:block;margin:14px 0 0;border:0;border-radius:999px;overflow:hidden;background:var(--line);accent-color:var(--accent)}
 .export-progress[hidden]{display:none}.export-progress::-webkit-progress-bar{background:var(--line)}.export-progress::-webkit-progress-value{background:var(--accent);border-radius:999px}.export-progress::-moz-progress-bar{background:var(--accent);border-radius:999px}

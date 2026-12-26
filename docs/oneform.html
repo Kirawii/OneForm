@@ -200,7 +200,12 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
   .hero,section{padding:17px}.grid,.grid.three,.derived,.checks{grid-template-columns:1fr}
   .span2,.span3{grid-column:span 1}.head{flex-direction:column}.desktop{display:none}
 }
+#printProfile{display:none}
 @media print{
+  body:has(#printProfile)>.app,dialog{display:none!important}
+  #printProfile{display:block;font-size:11pt;line-height:1.5;overflow-wrap:anywhere}
+  #printProfile :is(h2,h3,strong){display:block;break-after:avoid}
+  #printProfile p{white-space:pre-wrap;margin:0 0 8pt}
   .page-heading,.subhead button,.row-action,.action-column,.table-copy{display:none!important}
   .side,.toolbar,.hero-actions,.actions,.fieldtools,.source-note,.toast{display:none!important}
   body{background:white;color:black}.app{display:block;padding:0}.hero,section{box-shadow:none;break-inside:avoid}
@@ -257,7 +262,7 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
         <button onclick="exportData()">下载备份</button>
         <button onclick="openImport()">导入备份</button>
         <button id="restoreSnapshot" hidden>恢复上次快照</button>
-        <button onclick="window.print()">打印 / PDF</button>
+        <button onclick="window.print()">打印全部资料 / PDF</button>
         <button class="danger" onclick="resetAll()">清空资料</button>
       </div>
     </details>
@@ -1175,6 +1180,38 @@ const obs=new IntersectionObserver(es=>es.forEach(e=>{
   if(e.isIntersecting)document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id))
 }),{rootMargin:'-20% 0px -70% 0px'});
 document.querySelectorAll('main section').forEach(s=>obs.observe(s));
+// Print full values, independent of current textarea scroll positions and filters.
+function preparePrint(){
+  document.getElementById('printProfile')?.remove();
+  const output=document.createElement('article');
+  output.id='printProfile';
+  const add=(tag,text)=>{
+    const el=document.createElement(tag);
+    el.textContent=text;
+    output.append(el);
+    return el
+  };
+  for(const section of document.querySelectorAll('main section')){
+    const title=add('h2',section.querySelector('h3').textContent);
+    for(const item of section.querySelectorAll('.field,tbody tr,.check')){
+      if(item.classList.contains('check')){
+        add('p',(item.querySelector('input').checked?'[✓] ':'[ ] ')+item.innerText.trim());
+        continue
+      }
+      const values=[...item.querySelectorAll('[data-key]')].filter(e=>e.value.trim());
+      if(!values.length)continue;
+      if(item.matches('tr'))add('h3',item.closest('table').querySelector('thead th').textContent+' · 第 '+item.rowIndex+' 项');
+      for(const e of values){
+        add('strong',labelFor(e));
+        add('p',e.value)
+      }
+    }
+    if(output.lastChild===title)title.remove()
+  }
+  document.body.append(output)
+}
+window.addEventListener('beforeprint',preparePrint);
+window.addEventListener('afterprint',()=>document.getElementById('printProfile')?.remove());
 load();
 </script>
 </body>

@@ -9,6 +9,10 @@ async function createSource(pageSizes) {
   return (await document.save()).buffer;
 }
 
+test("拒绝在扫描页数与导出计划不符时生成缺页文件", async () => {
+  await assert.rejects(mergePdfPayload({pages: [{id:"a"}], scans: []}), /扫描页数不一致/);
+});
+
 test("页面按源文件分批且保持每份材料中的最终顺序", () => {
   const pages = [
     { id: "b-1", fileId: "b", pageIndex: 0 },

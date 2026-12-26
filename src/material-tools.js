@@ -40,9 +40,57 @@ const TOC_ITEMS_PER_PAGE = 18;
 const LARGE_PDF_BYTES = 80 * 1024 * 1024;
 const LARGE_PDF_PAGES = 150;
 let pdfPages = [];
-let renderVersion = 0;
+let pageIndexById = new Map();
 let draggedPageId = "";
 let isExportingPdf = false;
+
+const pdfTool = document.querySelector("#pdf-tool");
+const failures = document.querySelector("#pdf-failures");
+const rejected = new Set();
+const pdfLimit = document.querySelector("#pdf-limit");
+const sizeResult = document.querySelector("#pdf-size-result");
+const scanOption = document.querySelector("#pdf-scan");
+let busy = false;
+let lastBytes = 0;
+
+function checkSize() {
+  const limit = pdfLimit.valueAsNumber;
+  sizeResult.hidden = !lastBytes;
+  const over = limit > 0 && lastBytes > limit * 1024 * 1024;
+  const note = limit > 0 ? (over ? "超过上限，请缩小文件后再提交。" : "未超过上限。") : "";
+  setStatus(sizeResult, "上次导出 " + formatBytes(lastBytes) + "。" + note, over);
+}
+pdfLimit.addEventListener("input", checkSize);
+
+function updateControls() {
+  pdfTool.setAttribute("aria-busy", String(busy));
+  for (const element of pdfTool.querySelectorAll("button,input")) element.disabled = busy;
+  pdfDrop.setAttribute("aria-disabled", String(busy));
+  for (const card of pdfPagesBox.children) card.draggable = !busy;
+  pdfDownload.disabled = busy || !pdfPages.length || rejected.size > 0;
+  pdfClear.disabled = busy || (!pdfFiles.size && !rejected.size);
+  failures.hidden = !rejected.size;
+  failures.querySelector("p").textContent = "以下文件未加入，请重新选择可读的 PDF，或确认忽略。" + [...rejected].join("、");
+}
+failures.querySelector("button").onclick = () => {
+  rejected.clear();
+  updateControls();
+  setStatus(pdfStatus, "已忽略未读取的文件。请核对材料清单。");
+};
+
+async function withPdfLock(task) {
+  if (busy) return;
+  busy = true;
+  updateControls();
+  try { await task(); }
+  catch (error) {
+    console.error(error);
+    setStatus(pdfStatus, "无法完成操作。请检查文件并重试。", true);
+  } finally {
+    busy = false;
+    updateControls();
+  }
+}
 
 function setStatus(element, message, error = false) {
   element.textContent = message;
@@ -77,7 +125,7 @@ function mergePdfInWorker(payload, transferables) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(mergeWorkerUrl);
     worker.addEventListener("message", event => {
-      if (event.data.type === "progress") showMergeProgress(event.data.progress, payload.compress);
+      if (event.data.type === "progress" && (!payload.scans || event.data.progress.phase !== "directory")) showMergeProgress(event.data.progress, payload.compress);
       if (event.data.type === "complete") {
         worker.terminate();
         resolve(new Uint8Array(event.data.bytes));
@@ -111,17 +159,20 @@ function downloadBlob(blob, filename) {
 }
 
 async function addPdfFiles(fileList) {
-  const files = [...fileList].filter(file => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"));
-  if (!files.length) {
-    setStatus(pdfStatus, "请选择 PDF 文件。", true);
-    return;
-  }
+  const files = [...fileList];
+  if (!files.length) return;
+  let loaded = 0;
   setStatus(pdfStatus, `正在读取 ${files.length} 个文件...`);
   for (const file of files) {
+    let task;
     try {
+      if (!file.size || !(file.type === "application/pdf" || /\.pdf$/i.test(file.name))) throw Error("请选择非空 PDF");
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const loadingTask = pdfjsLib.getDocument({ data: bytes.slice() });
-      const previewDocument = await loadingTask.promise;
+      task = pdfjsLib.getDocument({ data: bytes });
+      const previewDocument = await task.promise;
+      if (!previewDocument.numPages) throw Error("无可用页面");
+      rejected.delete(file.name);
+      loaded++;
       const fileId = crypto.randomUUID();
       pdfFiles.set(fileId, {
         id: fileId,
@@ -134,13 +185,13 @@ async function addPdfFiles(fileList) {
       for (let pageIndex = 0; pageIndex < previewDocument.numPages; pageIndex += 1) {
         pdfPages.push({ id: crypto.randomUUID(), fileId, pageIndex, rotation: 0 });
       }
-    } catch (error) {
-      console.error(error);
-      setStatus(pdfStatus, `${file.name} 无法读取，可能已加密或文件损坏。`, true);
+    } catch {
+      rejected.add(file.name);
+      if (task) await task.destroy().catch(() => {});
     }
   }
   renderPdfWorkspace();
-  if (pdfPages.length) setStatus(pdfStatus, "PDF 已读取。拖动缩略图可以调整最终顺序。");
+  setStatus(pdfStatus, rejected.size ? '本次已读取 ' + loaded + ' 个文件，仍有文件未加入。' : 'PDF 已读取。拖动缩略图可以调整最终顺序。', rejected.size > 0);
   pdfInput.value = "";
 }
 
@@ -162,6 +213,9 @@ async function removeFile(fileId) {
 async function clearPdfs() {
   await Promise.all([...pdfFiles.values()].map(file => file.previewDocument.destroy()));
   pdfFiles.clear();
+  rejected.clear();
+  lastBytes = 0;
+  checkSize();
   pdfPages = [];
   renderPdfWorkspace();
   setStatus(pdfStatus, "");
@@ -215,11 +269,11 @@ function updatePageTitles(fileId) {
 }
 
 function renderPdfWorkspace() {
-  const version = ++renderVersion;
+  pageIndexById = new Map(pdfPages.map(page=>[page.id,page]));
   renderPdfFiles();
   pdfPagesBox.innerHTML = pdfPages.map((page, index) => {
     const file = pdfFiles.get(page.fileId);
-    return `<article class="page-card" draggable="true" data-page-id="${page.id}" data-file-id="${page.fileId}">
+    return `<article class="page-card" data-rotation="${page.rotation}" draggable="true" data-page-id="${page.id}" data-file-id="${page.fileId}">
       <div class="page-thumb"><span>正在生成缩略图</span></div>
       <div class="page-caption">
         <div><strong class="page-material-title">${index + 1}. ${escapeHtml(file?.displayName || file?.name || "PDF")}</strong><span>原文件第 ${page.pageIndex + 1} 页</span></div>
@@ -235,8 +289,7 @@ function renderPdfWorkspace() {
   pdfSummary.textContent = pdfPages.length
     ? `${directoryPlan.entries.length} 个文件，共 ${pdfPages.length} 页材料${directoryPlan.directoryPageCount ? `，合并后 ${directoryPlan.totalPageCount} 页` : ""}`
     : "尚未添加 PDF";
-  pdfDownload.disabled = pdfPages.length === 0;
-  pdfClear.disabled = pdfPages.length === 0;
+  updateControls();
   const activeFileIds = new Set(pdfPages.map(page => page.fileId));
   const totalBytes = [...pdfFiles.values()]
     .filter(file => activeFileIds.has(file.id))
@@ -244,53 +297,89 @@ function renderPdfWorkspace() {
   const isLarge = totalBytes >= LARGE_PDF_BYTES || pdfPages.length >= LARGE_PDF_PAGES;
   pdfPerformanceNote.hidden = !isLarge;
   pdfPerformanceNote.textContent = isLarge
-    ? `当前材料约 ${formatBytes(totalBytes)}、${pdfPages.length} 页。大扫描件会占用较多内存，建议保持“压缩文件体积”关闭，并关闭其他大型网页后再导出。`
+    ? `当前材料约 ${formatBytes(totalBytes)}、${pdfPages.length} 页。大扫描件会占用较多内存，建议关闭压缩选项，并关闭其他大型网页后再导出。`
     : "";
   if (!isExportingPdf) pdfProgress.hidden = true;
-  void renderPdfThumbnails(version);
+  renderPdfThumbnails();
 }
 
-async function renderPdfThumbnails(version) {
-  const cards = [...pdfPagesBox.querySelectorAll(".page-card")];
-  for (const card of cards) {
-    if (version !== renderVersion) return;
-    const entry = pdfPages.find(page => page.id === card.dataset.pageId);
-    const file = entry && pdfFiles.get(entry.fileId);
-    if (!entry || !file) continue;
-    try {
-      const sourcePage = await file.previewDocument.getPage(entry.pageIndex + 1);
-      const baseViewport = sourcePage.getViewport({ scale: 1, rotation: normalizeRotation(sourcePage.rotate + entry.rotation) });
-      const cssScale = Math.min(144 / baseViewport.width, 176 / baseViewport.height);
-      const renderScale = Math.max(.2, cssScale * Math.min(2, window.devicePixelRatio || 1));
-      const viewport = sourcePage.getViewport({ scale: renderScale, rotation: normalizeRotation(sourcePage.rotate + entry.rotation) });
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
-      canvas.style.width = `${Math.ceil(baseViewport.width * cssScale)}px`;
-      canvas.style.height = `${Math.ceil(baseViewport.height * cssScale)}px`;
-      await sourcePage.render({ canvasContext: canvas.getContext("2d", { alpha: false }), viewport }).promise;
-      if (version !== renderVersion || !card.isConnected) return;
-      const thumb = card.querySelector(".page-thumb");
-      thumb.replaceChildren(canvas);
-      sourcePage.cleanup();
-    } catch (error) {
-      console.error(error);
-      const label = card.querySelector(".page-thumb span");
-      if (label) label.textContent = "缩略图生成失败";
-    }
+const cachedThumbs = new Map();
+const queuedThumbs = new Map();
+let rendering = false;
+const nearPages = new IntersectionObserver(entries => {
+  for (const item of entries) {
+    const card = item.target;
+    if (!card.isConnected || !item.isIntersecting) queuedThumbs.delete(card);
+    else queuedThumbs.set(card, card.dataset.pageId);
+  }
+  void drawVisiblePages();
+}, { rootMargin: "480px" });
+
+function renderPdfThumbnails() {
+  nearPages.disconnect();
+  queuedThumbs.clear();
+  const live = new Set(pdfPages.map(page => page.id + "/" + page.rotation));
+  for (const key of cachedThumbs.keys()) if (!live.has(key)) cachedThumbs.delete(key);
+  for (const card of pdfPagesBox.children) {
+    const key = card.dataset.pageId + "/" + card.dataset.rotation;
+    const saved = cachedThumbs.get(key);
+    if (saved) card.querySelector(".page-thumb").replaceChildren(saved);
+    else nearPages.observe(card);
   }
 }
 
+async function drawVisiblePages() {
+  if (rendering) return;
+  rendering = true;
+  try {
+    while (queuedThumbs.size) {
+      const [card,id] = queuedThumbs.entries().next().value;
+      queuedThumbs.delete(card);
+      const entry = pageIndexById.get(id);
+      const file = entry && pdfFiles.get(entry.fileId);
+      if (!entry || !file || !card.isConnected) continue;
+      try {
+        const canvas = await drawThumbnail(file.previewDocument,entry);
+        if (!card.isConnected) continue;
+        cachedThumbs.set(id + "/" + entry.rotation, canvas);
+        card.querySelector(".page-thumb").replaceChildren(canvas);
+        nearPages.unobserve(card);
+      } catch {
+        const label = card.querySelector(".page-thumb span");
+        if (label) label.textContent = "缩略图生成失败";
+      }
+    }
+  } finally { rendering = false; }
+}
+
+async function drawThumbnail(previewDocument,entry) {
+  const sourcePage = await previewDocument.getPage(entry.pageIndex + 1);
+  const baseViewport = sourcePage.getViewport({ scale: 1, rotation: normalizeRotation(sourcePage.rotate + entry.rotation) });
+  const cssScale = Math.min(144 / baseViewport.width, 176 / baseViewport.height);
+  const renderScale = cssScale * Math.min(2, window.devicePixelRatio || 1);
+  const viewport = sourcePage.getViewport({ scale: renderScale, rotation: normalizeRotation(sourcePage.rotate + entry.rotation) });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  canvas.style.width = `${Math.ceil(baseViewport.width * cssScale)}px`;
+  canvas.style.height = `${Math.ceil(baseViewport.height * cssScale)}px`;
+  await sourcePage.render({ canvasContext: canvas.getContext("2d", { alpha: false }), viewport }).promise;
+  sourcePage.cleanup();
+  return canvas;
+}
+
 pdfFileList.addEventListener("click", event => {
+  if (busy) return;
   const button = event.target.closest("[data-file-action]");
   if (!button) return;
   const fileId = button.closest("[data-file-id]").dataset.fileId;
   if (button.dataset.fileAction === "left") rotateFile(fileId, -90);
   if (button.dataset.fileAction === "right") rotateFile(fileId, 90);
-  if (button.dataset.fileAction === "remove") void removeFile(fileId);
+  if (button.dataset.fileAction === "remove") void withPdfLock(()=>removeFile(fileId));
 });
 
 pdfFileList.addEventListener("input", event => {
+  if (busy) return;
   const input = event.target.closest("[data-file-name]");
   if (!input) return;
   const fileId = input.closest("[data-file-id]").dataset.fileId;
@@ -302,6 +391,7 @@ pdfFileList.addEventListener("input", event => {
 });
 
 pdfPagesBox.addEventListener("click", event => {
+  if (busy) return;
   const button = event.target.closest("[data-page-action]");
   if (!button) return;
   const id = button.closest("[data-page-id]").dataset.pageId;
@@ -314,6 +404,7 @@ pdfPagesBox.addEventListener("click", event => {
 });
 
 pdfPagesBox.addEventListener("dragstart", event => {
+  if (busy) return;
   const card = event.target.closest("[data-page-id]");
   if (!card) return;
   draggedPageId = card.dataset.pageId;
@@ -330,6 +421,7 @@ pdfPagesBox.addEventListener("dragover", event => {
 });
 
 pdfPagesBox.addEventListener("drop", event => {
+  if (busy) return;
   const card = event.target.closest("[data-page-id]");
   if (!card || !draggedPageId) return;
   event.preventDefault();
@@ -345,7 +437,7 @@ pdfPagesBox.addEventListener("dragend", () => {
   pdfPagesBox.querySelectorAll(".dragging,.drag-target").forEach(item => item.classList.remove("dragging", "drag-target"));
 });
 
-pdfInput.addEventListener("change", event => void addPdfFiles(event.target.files));
+pdfInput.addEventListener("change", event => void withPdfLock(()=>addPdfFiles(event.target.files)));
 pdfDrop.addEventListener("click", () => pdfInput.click());
 pdfDrop.addEventListener("keydown", event => {
   if (event.key === "Enter" || event.key === " ") {
@@ -366,7 +458,7 @@ for (const eventName of ["dragleave", "drop"]) {
   });
 }
 pdfDrop.addEventListener("drop", event => void addPdfFiles(event.dataTransfer.files));
-pdfClear.addEventListener("click", () => void clearPdfs());
+pdfClear.addEventListener("click", () => void withPdfLock(clearPdfs));
 pdfIncludeToc.addEventListener("change", renderPdfWorkspace);
 pdfNumberNames.addEventListener("click", () => {
   const plan = createDirectoryPlan(pdfPages, [...pdfFiles.values()], false, TOC_ITEMS_PER_PAGE);
@@ -439,48 +531,82 @@ function createTocCanvases(plan, materialPageCount) {
   return canvases;
 }
 
-async function createTocImageBuffers(plan) {
+async function createTocImageBuffers(plan, count) {
   const buffers = [];
-  for (const canvas of createTocCanvases(plan, pdfPages.length)) {
+  for (const canvas of createTocCanvases(plan, count)) {
     const blob = await canvasBlob(canvas, "image/png");
     buffers.push(await blob.arrayBuffer());
   }
   return buffers;
 }
 
-pdfDownload.addEventListener("click", async () => {
-  if (!pdfPages.length) return;
+async function rasterizePages(pages) {
+  const scans = [];
+  for (const [index, entry] of pages.entries()) {
+    setExportProgress(5 + 24 * index / pages.length, '正在压缩扫描页 ' + (index+1) + ' / ' + pages.length);
+    const doc = pdfFiles.get(entry.fileId).previewDocument;
+    const page = await doc.getPage(entry.pageIndex+1);
+    const rotation = normalizeRotation(page.rotate + entry.rotation);
+    const {width,height} = page.getViewport({scale:1, rotation});
+    const viewport = page.getViewport({scale:Math.min(2,2000/Math.max(width,height)),rotation});
+    const canvas = document.createElement("canvas");
+    try {
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({canvasContext:canvas.getContext("2d",{alpha:false}),viewport}).promise;
+      const bytes = await (await canvasBlob(canvas,"image/jpeg",.78)).arrayBuffer();
+      scans.push({width,height,bytes});
+    } finally {
+      canvas.width = canvas.height = 0;
+      page.cleanup();
+    }
+  }
+  return scans;
+}
+
+pdfDownload.addEventListener("click", () => {
+  if (busy || !pdfPages.length || rejected.size || !pdfLimit.reportValidity()) return;
+  void withPdfLock(exportPdf);
+});
+
+async function exportPdf() {
   isExportingPdf = true;
-  pdfDownload.disabled = true;
   setExportProgress(1, "正在准备 PDF，请保持页面打开...");
   try {
+    // Freeze the complete plan before the first asynchronous file read.
+    const pages = pdfPages.map(page => ({ ...page }));
     const directoryPlan = currentDirectoryPlan();
     const outputFilename = safePdfFilename(pdfOutputName.value);
-    const activeFileIds = new Set(pdfPages.map(page => page.fileId));
-    const files = await Promise.all([...pdfFiles.values()]
-      .filter(file => activeFileIds.has(file.id))
-      .map(async file => ({ id: file.id, bytes: await file.file.arrayBuffer() })));
-    const tocImages = await createTocImageBuffers(directoryPlan);
-    const transferables = [...files.map(file => file.bytes), ...tocImages];
+    const compress = pdfCompressOutput.checked;
+    const raster = scanOption.checked;
+    const activeFileIds = new Set(pages.map(page => page.fileId));
+    const sources = [...pdfFiles.values()].filter(file => activeFileIds.has(file.id));
+    const files = raster ? [] : await Promise.all(sources.map(async file => ({
+      id:file.id, bytes:await file.file.arrayBuffer()
+    })));
+    const tocImages = await createTocImageBuffers(directoryPlan, pages.length);
+    const scans = raster ? await rasterizePages(pages) : undefined;
+    const transferables = [...(scans || files).map(file => file.bytes), ...tocImages];
     const bytes = await mergePdfInWorker({
-      files,
-      pages: pdfPages.map(page => ({ ...page })),
-      tocImages,
+      files, pages, scans, tocImages,
       metadata: { title: outputFilename.replace(/\.pdf$/i, "") },
-      compress: pdfCompressOutput.checked,
+      compress,
     }, transferables);
+    lastBytes = bytes.byteLength;
+    checkSize();
     downloadBlob(new Blob([bytes], { type: "application/pdf" }), outputFilename);
-    setExportProgress(100, `合并完成，共 ${directoryPlan.totalPageCount} 页${directoryPlan.directoryPageCount ? `，含 ${directoryPlan.directoryPageCount} 页目录` : ""}，文件大小 ${formatBytes(bytes.byteLength)}。`);
+    setExportProgress(100, `合并完成，共 ${directoryPlan.totalPageCount} 页${directoryPlan.directoryPageCount ? `，含 ${directoryPlan.directoryPageCount} 页目录` : ""}。`);
   } catch (error) {
     console.error(error);
+    pdfProgress.hidden = true;
     setStatus(pdfStatus, "合并失败。请检查文件是否加密，并尝试减少文件数量。", true);
   } finally {
     isExportingPdf = false;
-    pdfDownload.disabled = pdfPages.length === 0;
   }
-});
+}
 
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide", event => {
+  if (event.persisted) return;
   URL.revokeObjectURL(workerUrl);
   URL.revokeObjectURL(mergeWorkerUrl);
 });
@@ -507,12 +633,17 @@ let rotatedPhoto = null;
 let photoRotation = 0;
 let photoName = "证件照";
 
+let loadingPhoto = false;
+let exportingPhoto = false;
 function outputDimensions() {
-  const width = Math.min(6000, Math.max(32, Number(photoWidth.value) || 295));
-  const height = Math.min(6000, Math.max(32, Number(photoHeight.value) || 413));
-  photoWidth.value = width;
-  photoHeight.value = height;
+  const width = photoWidth.valueAsNumber;
+  const height = photoHeight.valueAsNumber;
+  if (![width,height].every(n=>Number.isInteger(n)&&n>=32&&n<=6000)) return null;
   return { width, height };
+}
+
+function updatePhotoButton() {
+  photoDownload.disabled = !rotatedPhoto || loadingPhoto || exportingPhoto || !outputDimensions();
 }
 
 function rebuildRotatedPhoto() {
@@ -538,7 +669,13 @@ function currentCrop() {
 
 function renderPhotoPreview() {
   if (!rotatedPhoto) return;
-  const { width, height } = outputDimensions();
+  const dimensions = outputDimensions();
+  updatePhotoButton();
+  if (!dimensions) {
+    photoInfo.textContent = "宽度和高度请填写 32 到 6000 之间的整数。";
+    return;
+  }
+  const { width, height } = dimensions;
   const ratio = width / height;
   if (ratio >= 1) {
     photoPreview.width = 900;
@@ -558,13 +695,19 @@ function renderPhotoPreview() {
 
 async function loadPhoto(file) {
   if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    photoInput.value = "";
     setStatus(photoStatus, "请选择 JPG、PNG 或 WebP 图片。", true);
     return;
   }
+  if (loadingPhoto || exportingPhoto) return;
+  loadingPhoto = true;
+  photoInput.disabled = true;
+  updatePhotoButton();
   setStatus(photoStatus, "正在读取照片...");
   try {
-    if (photoBitmap) photoBitmap.close();
-    photoBitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const next = await createImageBitmap(file, { imageOrientation: "from-image" });
+    photoBitmap?.close();
+    photoBitmap = next;
     photoRotation = 0;
     photoName = file.name.replace(/\.[^.]+$/, "") || "证件照";
     photoZoom.value = "100";
@@ -574,13 +717,17 @@ async function loadPhoto(file) {
     rebuildRotatedPhoto();
     photoPreview.style.display = "block";
     photoEmpty.hidden = true;
-    photoDownload.disabled = false;
+
     setStatus(photoStatus, "照片已加载。调整预览后下载即可。");
   } catch (error) {
     console.error(error);
-    setStatus(photoStatus, "照片无法读取，请换一张图片重试。", true);
+    setStatus(photoStatus, rotatedPhoto ? "照片无法读取。仍保留上一张照片。" : "照片无法读取，请换一张图片重试。", true);
+  } finally {
+    loadingPhoto = false;
+    photoInput.disabled = false;
+    updatePhotoButton();
+    photoInput.value = "";
   }
-  photoInput.value = "";
 }
 
 photoInput.addEventListener("change", event => void loadPhoto(event.target.files[0]));
@@ -636,12 +783,16 @@ async function compressedJpeg(canvas, targetBytes) {
 }
 
 photoDownload.addEventListener("click", async () => {
-  if (!rotatedPhoto) return;
-  photoDownload.disabled = true;
+  if (photoDownload.disabled || !outputDimensions() || !photoSize.reportValidity()) return;
+  exportingPhoto = true;
+  photoInput.disabled = true;
+  updatePhotoButton();
   setStatus(photoStatus, "正在裁剪和调整尺寸...");
   try {
     const { width, height } = outputDimensions();
     const crop = currentCrop();
+    const isPng = photoFormat.value === "png";
+    const targetBytes = isPng ? 0 : Math.max(0, Number(photoSize.value) || 0) * 1024;
     const cropCanvas = document.createElement("canvas");
     cropCanvas.width = Math.max(1, Math.round(crop.width));
     cropCanvas.height = Math.max(1, Math.round(crop.height));
@@ -654,8 +805,6 @@ photoDownload.addEventListener("click", async () => {
     await picaResize.resize(cropCanvas, outputCanvas, {
       quality: 3, alpha: false, unsharpAmount: 80, unsharpRadius: .6, unsharpThreshold: 2
     });
-    const isPng = photoFormat.value === "png";
-    const targetBytes = isPng ? 0 : Math.max(0, Number(photoSize.value) || 0) * 1024;
     const blob = isPng
       ? await canvasBlob(outputCanvas, "image/png")
       : await compressedJpeg(outputCanvas, targetBytes);
@@ -667,7 +816,9 @@ photoDownload.addEventListener("click", async () => {
     console.error(error);
     setStatus(photoStatus, "处理失败。图片尺寸可能过大，请缩小输出尺寸后重试。", true);
   } finally {
-    photoDownload.disabled = !rotatedPhoto;
+    exportingPhoto = false;
+    photoInput.disabled = false;
+    updatePhotoButton();
   }
 });
 

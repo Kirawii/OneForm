@@ -35,6 +35,24 @@ export async function mergePdfPayload(payload, onProgress = () => {}) {
     onProgress({ phase: "directory", current: index + 1, total: tocImages.length });
   }
 
+  if (payload.scans) {
+    if (payload.scans.length !== pages.length) throw new Error("扫描页数不一致");
+    for (const [index, scan] of payload.scans.entries()) {
+      const image = await output.embedJpg(scan.bytes);
+      const { width, height } = scan;
+      output.addPage([width, height]).drawImage(image, { x: 0, y: 0, width, height });
+      onProgress({ phase: "copying", current: index + 1, total: pages.length });
+    }
+  } else {
+    await copyOriginalPages(output, files, pages, onProgress);
+  }
+  onProgress({ phase: "writing", current: 0, total: 1 });
+  const bytes = await output.save({ useObjectStreams: compress });
+  onProgress({ phase: "writing", current: 1, total: 1 });
+  return bytes;
+}
+
+async function copyOriginalPages(output, files, pages, onProgress) {
   const activeFileIds = new Set(pages.map(page => page.fileId));
   const sourceDocuments = new Map();
   const activeFiles = files.filter(file => activeFileIds.has(file.id));
@@ -64,8 +82,4 @@ export async function mergePdfPayload(payload, onProgress = () => {}) {
   }
 
   for (const page of pages) output.addPage(copiedByPageId.get(page.id));
-  onProgress({ phase: "writing", current: 0, total: 1 });
-  const bytes = await output.save({ useObjectStreams: compress });
-  onProgress({ phase: "writing", current: 1, total: 1 });
-  return bytes;
 }

@@ -12,7 +12,7 @@
   <a class="skip-link" href="#main">跳到主要内容</a>
   <header class="topbar">
     <div class="shell topbar-inner">
-      <a class="brand" href="index.html">OneForm</a>
+      <a class="brand" href="oneform.html">OneForm</a>
       <nav aria-label="材料工具导航">
         <a href="#pdf-tool">PDF 合并</a>
         <a href="#photo-tool">证件照处理</a>
@@ -50,6 +50,9 @@
         <span>支持多个文件，所有操作仅在本机完成</span>
       </div>
 
+      <div id="pdf-failures" class="status error" role="alert" hidden>
+        <p></p><button type="button" class="button compact">忽略这些文件，继续合并</button>
+      </div>
       <div id="pdf-file-list" class="file-list" aria-live="polite"></div>
       <div id="pdf-organize" class="pdf-organize" hidden>
         <div class="organize-fields">
@@ -63,7 +66,14 @@
           </label>
           <label class="toc-toggle" for="pdf-compress-output">
             <input id="pdf-compress-output" type="checkbox">
-            <span><strong>压缩文件体积</strong><small>导出更慢，默认关闭；需要更小文件时再开启</small></span>
+            <span><strong>无损压缩</strong><small>压缩文档结构，对扫描图片作用有限</small></span>
+          </label>
+          <label class="output-name-field">学校上传上限（MB，可留空）
+            <input id="pdf-limit" type="number" min="0.01" step="0.01" placeholder="例如 5">
+          </label>
+          <label class="toc-toggle">
+            <input id="pdf-scan" type="checkbox">
+            <span><strong>压缩扫描件（有损）</strong><small>所有材料转为图片，文字无法选中。请核对印章和细节。</small></span>
           </label>
         </div>
         <div class="organize-head">
@@ -83,6 +93,7 @@
       <p id="pdf-performance-note" class="performance-note" role="note" hidden></p>
       <progress id="pdf-progress" class="export-progress" max="100" value="0" hidden aria-label="PDF 导出进度"></progress>
       <p id="pdf-status" class="status" role="status"></p>
+      <p id="pdf-size-result" class="status" role="status" hidden></p>
     </section>
 
     <section id="photo-tool" class="tool-section" aria-labelledby="photo-title">
