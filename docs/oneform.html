@@ -130,6 +130,12 @@ td textarea{min-height:65px}
 button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .page-heading{padding:9px 2px 17px}
 .page-heading h2{margin:0;font-size:25px;letter-spacing:-.04em;font-weight:650}
+.page-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#saveState{color:#585b55;font-size:12px}
+#saveWarning{margin-bottom:12px;color:#813d12;position:sticky;top:0;z-index:21;background:#fff8ea}
+#saveWarning button{margin:4px}
+#importError{color:var(--danger);font-size:14px}
+.tools-popover button[hidden]{display:none}
 .storage-note{font-size:11px;line-height:1.7;color:var(--muted);margin:4px 0 0}
 .tools-menu{position:relative}
 .tools-menu summary{display:flex;align-items:center;list-style:none;font-size:13px}
@@ -235,7 +241,11 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
 </aside>
 
 <main class="main">
-  <header class="page-heading"><h2>我的资料</h2></header>
+  <header class="page-heading"><h2>我的资料</h2><span id="saveState" role="status"></span></header>
+  <div id="saveWarning" class="warning" role="alert" hidden>
+    <span></span> <button class="btn small" onclick="exportData()">下载当前资料</button>
+    <button class="btn small" id="refreshProfile" hidden>重新载入</button>
+  </div>
   <div class="toolbar">
     <div class="search"><span aria-hidden="true">⌕</span><input id="search" aria-label="搜索资料" placeholder="搜索资料，如成绩、竞赛、导师"></div>
     <button class="btn" onclick="save(true)">保存</button>
@@ -246,6 +256,7 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
         <button onclick="copyAll()">复制全部资料</button>
         <button onclick="exportData()">下载备份</button>
         <button onclick="openImport()">导入备份</button>
+        <button id="restoreSnapshot" hidden>恢复上次快照</button>
         <button onclick="window.print()">打印 / PDF</button>
         <button class="danger" onclick="resetAll()">清空资料</button>
       </div>
@@ -679,11 +690,15 @@ dialog::backdrop{background:rgba(0,0,0,.42);backdrop-filter:blur(4px)}
 
 <dialog id="jsonDialog">
   <div class="modalhead"><strong id="dialogTitle">导入备份</strong><button class="btn small" onclick="jsonDialog.close()">关闭</button></div>
-  <div class="modalbody"><textarea id="jsonArea" spellcheck="false"></textarea><div class="hint" id="dialogHint"></div></div>
+  <div class="modalbody"><textarea id="jsonArea" aria-label="备份内容" spellcheck="false"></textarea><div class="hint" id="dialogHint"></div><p id="importError" role="alert"></p></div>
   <div class="modalfoot"><button class="btn primary" id="applyImportBtn" onclick="applyImport()">应用导入</button></div>
 </dialog>
 <input id="fileInput" type="file" accept=".json,application/json" hidden>
-<div class="toast" id="toast"></div>
+<dialog id="manualCopy">
+  <div class="modalhead"><strong>未能自动复制，请手动复制以下内容</strong><button class="btn small" onclick="this.closest('dialog').close()">关闭</button></div>
+  <div class="modalbody"><textarea readonly aria-label="手动复制内容"></textarea></div>
+</dialog>
+<div class="toast" role="status" id="toast"></div>
 
 <script>
 const PROFILE_KEY='tuimian-real-form-profile-v2';
@@ -733,25 +748,123 @@ function dynamicData(){
     ))
   ]))
 }
-function profileData(){return{...data(),dynamicTables:dynamicData()}}
+function profileData(){
+  // Keep unrendered legacy fields, but do not resurrect deleted rows.
+  const extra=Object.fromEntries(Object.entries(retained.profile||{}).filter(([key])=>key!=='researchTraining'&&!rowKey(key)));
+  return {...extra,...data(),dynamicTables:dynamicData()}
+}
 function setData(obj){
-  fields().forEach(e=>{if(Object.prototype.hasOwnProperty.call(obj,e.dataset.key))e.value=obj[e.dataset.key]??''})
+  fields().forEach(e=>{if(!e.dataset.rowField)e.value=obj[e.dataset.key]??''})
+}
+const SNAPSHOT_KEY='oneform-previous-v1';
+const STORAGE_KEYS=[PROFILE_KEY,CHECK_KEY,SUBMIT_KEY];
+let original=null, retained={}, sessionSaved=false, dirty=false;
+const warning=document.getElementById('saveWarning');
+const saveState=document.getElementById('saveState');
+const snapshotButton=document.getElementById('restoreSnapshot');
+const refreshButton=document.getElementById('refreshProfile');
+const conflictNotice='其他页面已修改资料。本页已暂停保存，请先下载当前资料，再重新载入。';
+const failureNotice='未能保存。请先下载当前资料，再检查浏览器的存储权限和剩余空间。';
+
+function readStore(){return STORAGE_KEYS.map(key=>localStorage.getItem(key))}
+function isCurrent(){return original && readStore().every((value,i)=>value===original[i])}
+function showWarning(message,canReload=false){
+  saveState.textContent='未保存';
+  warning.querySelector('span').textContent=message;
+  refreshButton.hidden=!canReload;
+  warning.hidden=false;
+  return false
+}
+// Coordinate simultaneous writers where supported; compare all three legacy keys even offline.
+function withWriteLock(work){
+  try{
+    if(navigator.locks?.request)return navigator.locks.request('oneform-profile',work).catch(()=>showWarning(failureNotice));
+    return work()
+  }catch{return showWarning(failureNotice)}
+}
+function writeStore(values){
+  const before=readStore();
+  const written=[];
+  try{
+    values.forEach((value,i)=>{
+      if(value===before[i])return;
+      if(value===null)localStorage.removeItem(STORAGE_KEYS[i]);
+      else localStorage.setItem(STORAGE_KEYS[i],value);
+      written.push(i)
+    });
+    original=values;
+  }catch(error){
+    for(const i of written.reverse()){
+      if(before[i]===null)localStorage.removeItem(STORAGE_KEYS[i]);
+      else localStorage.setItem(STORAGE_KEYS[i],before[i])
+    }
+    throw error
+  }
+}
+function snapshotPrevious(){
+  if(!original.some(Boolean))return;
+  const [profile,materials,submit]=original.map(value=>JSON.parse(value||'{}'));
+  localStorage.setItem(SNAPSHOT_KEY,JSON.stringify({version:3,profile:{nameCn:'',...profile},materials,submit,exportedAt:new Date().toISOString()}));
+  snapshotButton.hidden=false
+}
+function commitProfile(record,replace=false){
+  if(!original)return showWarning('原记录尚未读取，已暂停写入。请先下载当前资料。',true);
+  if(!isCurrent())return showWarning(conflictNotice,true);
+  const values=[record.profile,record.materials,record.submit].map(value=>JSON.stringify(value));
+  if(values.some((value,i)=>value!==original[i])){
+    if(replace||!sessionSaved)snapshotPrevious();
+    writeStore(values);
+    sessionSaved=true
+  }
+  dirty=false;
+  warning.hidden=true;
+  saveState.textContent='已保存 · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+  return true
 }
 function save(show=false){
-  localStorage.setItem(PROFILE_KEY,JSON.stringify(profileData()));
-  localStorage.setItem(CHECK_KEY,JSON.stringify(checkData('[data-check]')));
-  localStorage.setItem(SUBMIT_KEY,JSON.stringify(checkData('[data-submit-check]')));
+  dirty=true;
   render();
-  if(show)toast('已保存在当前浏览器');
+  if(!original)return false;
+  saveState.textContent='正在保存';
+  return withWriteLock(()=>{
+    if(commitProfile(exportObject())&&show)toast('已保存在当前浏览器')
+  })
+}
+function displayProfile(record){
+  retained=record;
+  restoreDynamicTables(record.profile);
+  setData(record.profile);
+  loadChecks('[data-check]',record.materials);
+  loadChecks('[data-submit-check]',record.submit);
+  render()
 }
 function load(){
   try{
-    const p=JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}');restoreDynamicTables(p);setData(p);
-    loadChecks('[data-check]',JSON.parse(localStorage.getItem(CHECK_KEY)||'{}'));
-    loadChecks('[data-submit-check]',JSON.parse(localStorage.getItem(SUBMIT_KEY)||'{}'));
-  }catch(e){console.warn(e)}
-  render();
+    const values=readStore();
+    const [profile,materials,submit]=values.map(value=>JSON.parse(value??'{}'));
+    validateRecord({profile,materials,submit},false);
+    displayProfile({profile,materials,submit});
+    snapshotButton.hidden=!localStorage.getItem(SNAPSHOT_KEY);
+    original=values;
+    saveState.textContent=values.some(Boolean)?'已载入本机资料':'自动保存到本机'
+  }catch{
+    showWarning('本机资料无法读取。为保护原记录，已暂停写入。请勿清除浏览器数据。',true);
+    render()
+  }
 }
+function checkChanges(){
+  try{if(original&&!isCurrent())showWarning(conflictNotice,true)}catch{showWarning(failureNotice)}
+}
+window.addEventListener('storage',e=>{
+  if(!e.key||STORAGE_KEYS.includes(e.key))checkChanges()
+});
+window.addEventListener('pageshow',checkChanges);
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}});
+refreshButton.onclick=()=>{
+  if(dirty&&!confirm('重新载入将放弃本页未保存的更改。已下载备份？'))return;
+  dirty=false;
+  location.reload()
+};
 function checkData(sel){
   return Object.fromEntries([...document.querySelectorAll(sel)].map(e=>[e.dataset.check||e.dataset.submitCheck,e.checked]))
 }
@@ -765,8 +878,19 @@ async function copyText(text){
   if(!text){toast('该项还没有内容');return}
   try{await navigator.clipboard.writeText(text)}
   catch{
-    const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
-    document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()
+    const ta=document.createElement('textarea');
+    ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);
+    let copied=false;
+    try{ta.select();copied=document.execCommand('copy')}catch{}finally{ta.remove()}
+    if(!copied){
+      const dialog=document.getElementById('manualCopy');
+      const input=dialog.querySelector('textarea');
+      input.value=text;
+      dialog.showModal();
+      input.select();
+      return
+    }
   }
   toast('已复制')
 }
@@ -851,30 +975,88 @@ function copySanitizedPractice(){
     `社会工作：${sanitize(d.socialExperience||'')}`
   ].join('\n\n'))
 }
-function exportObject(){return{version:3,exportedAt:new Date().toISOString(),profile:profileData(),materials:checkData('[data-check]'),submit:checkData('[data-submit-check]')}}
+function exportObject(){return{version:3,exportedAt:new Date().toISOString(),profile:profileData(),materials:{...retained.materials,...checkData('[data-check]')},submit:{...retained.submit,...checkData('[data-submit-check]')}}}
 function exportData(){
   const blob=new Blob([JSON.stringify(exportObject(),null,2)],{type:'application/json'});
   const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;
   a.download=`推免报名信息-${data().nameCn||'姓名'}-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url)
 }
+const isObject=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const isFieldValue=value=>value==null||['string','number','boolean'].includes(typeof value);
+function rowKey(key){
+  return Object.values(dynamicTableConfigs).some(c=>new RegExp('^'+c.prefix+'([1-9][0-9]*)('+c.fields.map(f=>f.suffix).join('|')+')$').test(key))
+}
+function validateRecord({profile,materials,submit},importing=true){
+  if(!isObject(profile)||![materials,submit].every(map=>isObject(map)&&Object.values(map).every(x=>typeof x==='boolean')))throw Error('备份结构不正确');
+  const keys=new Set(fields().map(e=>e.dataset.key));
+  let known=false;
+  for(const [key,value] of Object.entries(profile)){
+    if(key==='dynamicTables')continue;
+    if(!isFieldValue(value))throw Error('字段内容不正确');
+    if(rowKey(key)&&Number(key.match(/[0-9]+/)[0])>10000)throw Error('表格行号异常');
+    if(keys.has(key)||rowKey(key)||key==='researchTraining')known=true
+  }
+  if(Object.hasOwn(profile,'dynamicTables')){
+    if(!isObject(profile.dynamicTables))throw Error('表格结构不正确');
+    for(const [name,rows] of Object.entries(profile.dynamicTables)){
+      const config=Object.values(dynamicTableConfigs).find(c=>c.storageKey===name);
+      if(!config||!Array.isArray(rows)||rows.length>10000)throw Error('无法识别的表格');
+      for(const row of rows){
+        if(!isObject(row)||Object.entries(row).some(([key,x])=>!config.fields.some(f=>f.suffix===key)||!isFieldValue(x)))throw Error('表格内容不正确');
+        if(Object.keys(row).length)known=true
+      }
+    }
+  }
+  if(importing&&!known)throw Error('未找到 OneForm 资料')
+}
+function parseBackup(text){
+  const obj=JSON.parse(text);
+  if(!isObject(obj)||('version' in obj&&![2,3].includes(obj.version)))throw Error('不支持此备份');
+  if('version' in obj&&!isObject(obj.profile))throw Error('缺少资料');
+  const record='profile' in obj?{profile:obj.profile,materials:'materials' in obj?obj.materials:{},submit:'submit' in obj?obj.submit:{}}:{profile:obj,materials:{},submit:{}};
+  validateRecord(record);
+  return record
+}
 function openImport(){
-  document.getElementById('jsonArea').value='';document.getElementById('dialogTitle').innerText='导入备份';
-  document.getElementById('dialogHint').innerHTML='选择之前下载的备份文件，也可以粘贴文件内容。 <button class="btn small" onclick="fileInput.click()">选择备份文件</button>';
+  document.getElementById('jsonArea').value='';
+  document.getElementById('importError').textContent='';
+  document.getElementById('dialogHint').innerHTML='<button class="btn small" onclick="fileInput.click()">选择备份文件</button> 选择文件或粘贴备份内容，确认后再导入。';
   jsonDialog.showModal()
 }
-function applyObject(obj){
-  const profile=obj.profile||obj;restoreDynamicTables(profile);setData(profile);
-  if(obj.materials)loadChecks('[data-check]',obj.materials);
-  if(obj.submit)loadChecks('[data-submit-check]',obj.submit);
-  save();toast('备份已导入')
-}
 function applyImport(){
-  try{applyObject(JSON.parse(document.getElementById('jsonArea').value));jsonDialog.close()}
-  catch{toast('JSON 格式不正确')}
+  let record;
+  const error=document.getElementById('importError');
+  try{record=parseBackup(document.getElementById('jsonArea').value)}
+  catch{error.textContent='不是有效的 OneForm 备份，或版本不受支持。原资料未改动。';return}
+  if(!confirm('用备份替换当前资料和勾选？现有记录会保留为上次快照。'))return;
+  jsonDialog.close();
+  withWriteLock(()=>{
+    if(dirty)return showWarning('请先保存当前更改，再导入备份。',true);
+    if(!commitProfile(record,true))return;
+    displayProfile(record);
+    document.getElementById('search').value='';
+    document.getElementById('search').dispatchEvent(new Event('input'));
+    toast('备份已导入')
+  })
 }
+snapshotButton.onclick=()=>{
+  try{
+    const previous=localStorage.getItem(SNAPSHOT_KEY);
+    if(!previous)return toast('没有可恢复的快照');
+    openImport();
+    document.getElementById('jsonArea').value=previous;
+    document.getElementById('dialogHint').textContent='这是本机上一次快照。请核对内容，再点“应用导入”。'
+  }catch{toast('无法读取快照')}
+};
 function resetAll(){
-  if(!confirm('清空所有资料和勾选记录？如需保留，请先下载备份。'))return;
-  localStorage.removeItem(PROFILE_KEY);localStorage.removeItem(CHECK_KEY);localStorage.removeItem(SUBMIT_KEY);location.reload()
+  if(!confirm('清空所有资料、勾选记录和本机快照？如需保留，请先下载备份。'))return;
+  withWriteLock(()=>{
+    if(!isCurrent())return showWarning(conflictNotice,true);
+    localStorage.removeItem(SNAPSHOT_KEY);
+    writeStore([null,null,null]);
+    dirty=false;
+    location.reload()
+  })
 }
 function clearSubmitChecks(){
   document.querySelectorAll('[data-submit-check]').forEach(e=>e.checked=false);save();toast('提交检查已清空')
@@ -930,8 +1112,8 @@ function renderDynamicTable(id,rows){
   const safeRows=rows?.length?rows:[{}];
   table.querySelector('tbody').innerHTML=safeRows.map((row,index)=>`<tr>${config.fields.map(field=>
     `<td>${field.multiline
-      ? `<textarea rows="3" data-key="${config.prefix}${index+1}${field.suffix}" data-row-field="${field.suffix}" placeholder="${escAttr(field.placeholder||'')}">${esc(row[field.suffix]||'')}</textarea>`
-      : `<input data-key="${config.prefix}${index+1}${field.suffix}" data-row-field="${field.suffix}" value="${escAttr(row[field.suffix]||'')}" placeholder="${escAttr(field.placeholder||'')}">`}</td>`
+      ? `<textarea rows="3" data-key="${config.prefix}${index+1}${field.suffix}" data-row-field="${field.suffix}" placeholder="${escAttr(field.placeholder||'')}">${esc(row[field.suffix]??'')}</textarea>`
+      : `<input data-key="${config.prefix}${index+1}${field.suffix}" data-row-field="${field.suffix}" value="${escAttr(row[field.suffix]??'')}" placeholder="${escAttr(field.placeholder||'')}">`}</td>`
   ).join('')}<td class="row-action"><button type="button" class="icon row-remove" data-remove-row="${index}" title="删除这一项" aria-label="删除这一项">−</button></td></tr>`).join('');
   initTableCopyButtons(table)
 }
@@ -969,7 +1151,12 @@ document.addEventListener('input',event=>{if(event.target.matches('[data-key]'))
 document.querySelectorAll('[data-check],[data-submit-check]').forEach(e=>e.addEventListener('change',()=>save(false)));
 document.getElementById('fileInput').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
-  try{applyObject(JSON.parse(await f.text()));jsonDialog.close()}catch{toast('无法读取该文件')}
+  try{
+    const content=await f.text();
+    if(!jsonDialog.open)return;
+    document.getElementById('jsonArea').value=content;
+    document.getElementById('importError').textContent=''
+  }catch{document.getElementById('importError').textContent='无法读取该文件'}
   e.target.value=''
 });
 document.getElementById('search').addEventListener('input',e=>{

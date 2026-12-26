@@ -40,7 +40,11 @@
 </aside>
 
 <main class="main">
-  <header class="page-heading"><h2>我的资料</h2></header>
+  <header class="page-heading"><h2>我的资料</h2><span id="saveState" role="status"></span></header>
+  <div id="saveWarning" class="warning" role="alert" hidden>
+    <span></span> <button class="btn small" onclick="exportData()">下载当前资料</button>
+    <button class="btn small" id="refreshProfile" hidden>重新载入</button>
+  </div>
   <div class="toolbar">
     <div class="search"><span aria-hidden="true">⌕</span><input id="search" aria-label="搜索资料" placeholder="搜索资料，如成绩、竞赛、导师"></div>
     <button class="btn" onclick="save(true)">保存</button>
@@ -51,6 +55,7 @@
         <button onclick="copyAll()">复制全部资料</button>
         <button onclick="exportData()">下载备份</button>
         <button onclick="openImport()">导入备份</button>
+        <button id="restoreSnapshot" hidden>恢复上次快照</button>
         <button onclick="window.print()">打印 / PDF</button>
         <button class="danger" onclick="resetAll()">清空资料</button>
       </div>
@@ -484,11 +489,15 @@
 
 <dialog id="jsonDialog">
   <div class="modalhead"><strong id="dialogTitle">导入备份</strong><button class="btn small" onclick="jsonDialog.close()">关闭</button></div>
-  <div class="modalbody"><textarea id="jsonArea" spellcheck="false"></textarea><div class="hint" id="dialogHint"></div></div>
+  <div class="modalbody"><textarea id="jsonArea" aria-label="备份内容" spellcheck="false"></textarea><div class="hint" id="dialogHint"></div><p id="importError" role="alert"></p></div>
   <div class="modalfoot"><button class="btn primary" id="applyImportBtn" onclick="applyImport()">应用导入</button></div>
 </dialog>
 <input id="fileInput" type="file" accept=".json,application/json" hidden>
-<div class="toast" id="toast"></div>
+<dialog id="manualCopy">
+  <div class="modalhead"><strong>未能自动复制，请手动复制以下内容</strong><button class="btn small" onclick="this.closest('dialog').close()">关闭</button></div>
+  <div class="modalbody"><textarea readonly aria-label="手动复制内容"></textarea></div>
+</dialog>
+<div class="toast" role="status" id="toast"></div>
 
 <script src="src/app.js"></script>
 </body>

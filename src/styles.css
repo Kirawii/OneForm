@@ -122,6 +122,12 @@ td textarea{min-height:65px}
 button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .page-heading{padding:9px 2px 17px}
 .page-heading h2{margin:0;font-size:25px;letter-spacing:-.04em;font-weight:650}
+.page-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#saveState{color:#585b55;font-size:12px}
+#saveWarning{margin-bottom:12px;color:#813d12;position:sticky;top:0;z-index:21;background:#fff8ea}
+#saveWarning button{margin:4px}
+#importError{color:var(--danger);font-size:14px}
+.tools-popover button[hidden]{display:none}
 .storage-note{font-size:11px;line-height:1.7;color:var(--muted);margin:4px 0 0}
 .tools-menu{position:relative}
 .tools-menu summary{display:flex;align-items:center;list-style:none;font-size:13px}
